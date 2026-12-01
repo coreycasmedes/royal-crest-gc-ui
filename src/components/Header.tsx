@@ -3,15 +3,19 @@ import { IconPhone } from '@tabler/icons-react';
 import logo from '@/assets/images/royal_crest_logo.svg';
 import { LAYER } from '@/lib/layers';
 import { BUSINESS, callLabel, telHref } from '@/lib/business';
-import { section } from '@/lib/links';
+import { page, section } from '@/lib/links';
+import { SERVICES } from '@/lib/services';
 
 const links = [
-  { label: 'Services',  id: 'services'     },
-  { label: 'Portfolio', id: 'portfolio'    },
-  { label: 'About',     id: 'about'        },
-  { label: 'Reviews',   id: 'testimonials' },
-  { label: 'Contact',   id: 'contact'      },
+  { label: 'Services',  href: section('services')            },
+  { label: 'Interiors', href: page(SERVICES.interiors.path) },
+  { label: 'Portfolio', href: section('portfolio')           },
+  { label: 'About',     href: section('about')               },
+  { label: 'Reviews',   href: section('testimonials')        },
+  { label: 'Contact',   href: section('contact')             },
 ];
+// No room for every link below lg; "Get a Quote" already leads to Contact.
+const HIDDEN_BELOW_LG = ['Reviews', 'Contact'];
 
 export default function Header({ quoteHref = section('contact') }: { quoteHref?: string }) {
   const [scrolled, setScrolled] = useState(false);
@@ -66,13 +70,12 @@ export default function Header({ quoteHref = section('contact') }: { quoteHref?:
           </a>
 
           <nav aria-label="Main" className="hidden md:flex items-center gap-5 lg:gap-8 ml-auto">
-            {links.map(({ label, id }) => (
+            {links.map(({ label, href }) => (
               <a
-                key={id}
-                href={section(id)}
-                // No room for every link below lg; "Get a Quote" already leads to Contact.
+                key={label}
+                href={href}
                 className={`text-[0.82rem] font-medium text-text/70 hover:text-text transition-colors ${
-                  id === 'contact' ? 'hidden lg:inline' : ''
+                  HIDDEN_BELOW_LG.includes(label) ? 'hidden lg:inline' : ''
                 }`}
               >
                 {label}
@@ -118,10 +121,10 @@ export default function Header({ quoteHref = section('contact') }: { quoteHref?:
           open ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
         }`}
       >
-        {links.map(({ label, id }) => (
+        {links.map(({ label, href }) => (
           <a
-            key={id}
-            href={section(id)}
+            key={label}
+            href={href}
             onClick={close}
             className="font-heading text-[1.6rem] font-normal leading-tight text-left py-3.5 text-text"
           >

@@ -1,0 +1,67 @@
+---
+import { Image } from 'astro:assets'
+import type { ImageMetadata } from 'astro'
+import { IconPlayerPlayFilled } from '@tabler/icons-react'
+
+interface Props {
+  /** A 9:16 video. Nothing is fetched until it is played. */
+  src: string
+  label: string
+  preview: { src: ImageMetadata; alt: string; widths: number[]; sizes: string }
+}
+
+const { src, label, preview } = Astro.props
+---
+
+{/* The 4:3 preview shows the whole photo. Playing turns the frame portrait, kept short enough to fit between
+    the header and the phone action bar, so the whole video stays on screen. */}
+<div
+  data-video-player
+  class="group/player relative mx-auto aspect-[4/3] w-full scroll-mt-24 scroll-mb-24 overflow-hidden rounded-xl bg-surface data-playing:bg-deep data-playing:aspect-[9/16] data-playing:w-[min(100%,calc(70svh*9/16))]"
+>
+  <video
+    src={src}
+    aria-label={label}
+    controls
+    playsinline
+    preload="none"
+    class="absolute inset-0 h-full w-full object-contain"
+  ></video>
+  <button
+    type="button"
+    aria-label={`Play video: ${label}`}
+    class="absolute inset-0 group-data-playing/player:hidden focus-visible:outline-3 focus-visible:-outline-offset-6 focus-visible:outline-accent-ink"
+  >
+    <Image
+      src={preview.src}
+      alt={preview.alt}
+      widths={preview.widths}
+      sizes={preview.sizes}
+      loading="eager"
+      class="h-full w-full object-cover"
+      style="filter: saturate(0.9) brightness(1.02)"
+    />
+    <span class="absolute inset-0 m-auto flex h-16 w-16 items-center justify-center rounded-full bg-deep text-bg transition-colors duration-200 group-hover/player:bg-accent-ink">
+      <IconPlayerPlayFilled aria-hidden="true" className="h-7 w-7" />
+    </span>
+  </button>
+  <noscript><style>[data-video-player] > button { display: none; }</style></noscript>
+</div>
+
+<script>
+  document.querySelectorAll<HTMLElement>('[data-video-player]').forEach((player) => {
+    const video = player.querySelector('video')
+    const playButton = player.querySelector('button')
+    if (!video || !playButton) return
+    // Keeps the covered controls out of the tab order until the video is showing.
+    video.controls = false
+    playButton.addEventListener('click', () => {
+      video.controls = true
+      player.dataset.playing = ''
+      player.scrollIntoView({ block: 'nearest' })
+      video.focus({ preventScroll: true })
+      // If the browser refuses to start it, the controls are there to try again.
+      video.play().catch(() => {})
+    })
+  })
+</script>

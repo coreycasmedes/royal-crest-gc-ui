@@ -13,6 +13,7 @@ import { page } from "@/lib/links";
 const services = [
   "Roofing",
   "Exterior Renovation",
+  "Interior Remodeling",
   "Kitchen Remodel",
   "Bathroom Renovation",
   "Home Addition",
@@ -30,6 +31,8 @@ const detailsPlaceholder: Record<string, string> = {
     "Repair or replacement? Any storm damage, an insurance claim, or specific materials you're considering?",
   "Exterior Renovation":
     "Siding, painting, masonry, stucco or windows? Tell us about the home and what you'd like done…",
+  "Interior Remodeling":
+    "Which rooms, and what would you like done (bookshelves, wall panels, trim, doors, painting, etc.)?",
   Other:
     "Tell us what you have in mind and we'll point you in the right direction…",
 };
@@ -327,7 +330,8 @@ function QuoteForm({ sourcePage, defaultService = "" }: QuoteFormProps) {
           </select>
         </LabelInputContainer>
 
-        <AnimatePresence>
+        {/* initial={false}: a preselected service is prerendered open, because growing on hydration cancels the smooth scroll to #contact. */}
+        <AnimatePresence initial={false}>
           {form.service && (
             <motion.div
               key="details"
