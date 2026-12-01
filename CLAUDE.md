@@ -63,7 +63,7 @@ vite: { plugins: [tailwindcss()] }
   - No em dash or en dash in visible text, alt text included. Use a hyphen, comma or parentheses.
   - No eyebrow or kicker label directly above a heading; the heading carries its own weight.
   - Functional text is at least 11px (0.72rem for uppercase labels).
-  - One label per action: quote buttons say "Get a Quote" everywhere.
+  - One label per action: quote buttons say "Get a Quote" everywhere. The one exception is "Request an Estimate" below the featured project on the interiors page, which the owners asked for.
   - No text over photos. Captions go below the image.
   - No pure black or white: use `deep` and `bg`, and tint shadows (`shadow-deep/30`).
   - Hero: headline and buttons (the owners dropped the subhead on 2026-11-21). Nothing else.
@@ -116,7 +116,7 @@ src/
   pages/
     index.astro         — Home page: sections in order, hero preloads
     404.astro           — Standalone not-found page (inline CSS, no JS) → dist/404.html
-    roofing-dallas.astro, exterior-renovation-dallas.astro — Service pages (ServicePage layout)
+    roofing-dallas.astro, exterior-renovation-dallas.astro, interior-remodeling-dallas.astro — Service pages (ServicePage layout)
     projects/index.astro — All projects
     projects/[slug].astro — One page per project in src/content/projects
     privacy.astro       — Privacy policy, linked from the footer and the quote form
@@ -125,7 +125,7 @@ src/
   content/projects/     — One .md per project (schema in src/content.config.ts)
   layouts/
     Base.astro          — <html>, <head> (Seo, favicons, font preload), scroll-reveal script
-    ServicePage.astro   — Service page: intro, offerings, partners, owners, projects, reviews, areas, quote form
+    ServicePage.astro   — Service page: intro, `featured` slot, offerings, partners, owners, projects, reviews, areas, quote form
   styles/
     global.css          — Tailwind entry, @font-face, @theme tokens, @layer utilities
   components/
@@ -134,16 +134,18 @@ src/
     Hero.astro          — Video-masked headline (VideoText), CTAs, hero image
     Stats.astro         — Three-metric stats band
     Badges.astro        — Brand logos, each linking to the brand's site, in an endless marquee (one color, darken on hover; pauses on hover and focus, wraps and stands still under reduced motion)
-    Services.astro      — Wide/narrow grid of service cards (ServiceCard)
+    Services.astro      — Service cards (ServiceCard): a wide and a narrow one above three equal ones
     Portfolio.astro     — Project photos (LayoutGrid, client:visible) with click-to-expand
     Team.astro          — Co-owner profiles
     Testimonials.astro  — Client review excerpts
     Contact.astro       — Quote form (SignupForm, client:visible), contact details, map
     Footer.astro        — Logo, nav, services list, CTA
     service/ProjectCards.astro — Project card grid linking to project pages
+    service/FeaturedProject.astro — Project copy, tap-to-play video, gallery photo and estimate button
     MobileActionBar.tsx — client:idle. Call / Get a Quote bar on phones
     ui/
       ServiceCard.astro         — Service card with a responsive photo; whole card is a link
+      TapToPlayVideo.astro      — 4:3 photo preview that turns into an uncropped 9:16 video when played; fetches nothing until then
       VideoText.astro           — Video clipped to text by an SVG mask built at build time; no React
       layout-grid.tsx           — LayoutGrid with click-to-expand (Aceternity)
       input.tsx                 — Text input and the shared fieldClass for every form field
@@ -168,8 +170,9 @@ Name, phone, email, hours, service area and the stats band come from `src/lib/bu
 
 ## Service and project pages
 
-- **Projects** are Markdown files in `src/content/projects/`. Frontmatter holds the title, service (`roofing` or `exterior`), optional location and completion month, a one-line summary, photos with alt text and a sort order; the body is the write-up. A project with no body, or with `draft: true`, is `noindex` and left out of the sitemap, because a photo and one line is too thin for search. Writing the body and removing `draft` publishes it. `/projects/` itself stays `noindex` until one project is published.
-- **Service pages** are thin wrappers around `src/layouts/ServicePage.astro`. Only state what the owner has confirmed; leave an offering's `detail` out rather than inventing one. Sections without content (projects, reviews) drop out on their own.
+- **Projects** are Markdown files in `src/content/projects/`. Frontmatter holds the title, service (`roofing`, `exterior` or `interiors`), optional location and completion month, a one-line summary, photos with alt text and a sort order; the body is the write-up. A project with no body, or with `draft: true`, is `noindex` and left out of the sitemap, because a photo and one line is too thin for search. Writing the body and removing `draft` publishes it. `/projects/` itself stays `noindex` until one project is published.
+- **Service pages** are thin wrappers around `src/layouts/ServicePage.astro`. Only state what the owner has confirmed; leave an offering's `detail` out rather than inventing one. Sections without content (offerings, projects, reviews) drop out on their own. Pass `showRoofingCredentials={false}` on pages where the roofing certifications and manufacturer warranties do not apply.
+- **The interiors page** opens with a text-only intro, then the featured project (`slot="featured"`). The heading and project copy are the owners' exact wording.
 - The quote form sends a hidden `page` field and preselects the service, so each lead says where it came from.
 
 ## Islands
@@ -247,6 +250,7 @@ Media lives in `src/assets/` and is imported from components, so it is fingerpri
 - `IMG_4673.webp` — copper gutter installation
 - `IMG_3919_edited.webp` — exterior finish work
 - `IMG_4454.webp` — copper downspout close-up
+- `interiors/` — **placeholders** for the featured interiors project: `office_library_wide.webp` (video preview, also the homepage card; IMG_5981), `office_library_alternate.webp` (IMG_5973), both 4:3, and `office_library_tour.mp4` (9:16; IMG_5977). Replace them under the same names before publishing. Review the family photos on the shelves first, strip location metadata from all three (the repo is public and the video ships unchanged), and compress the video as H.264 with fast start
 - `alan.webp`, `dan.webp` — co-owner portraits
 - `logos/` — brand logos for the Badges marquee (GAF, CertainTeed, Owens Corning, TAMKO, Malarkey, SOPREMA, MAPEI, Schluter, TileBar, Daltile, James Hardie, ZIP System, Sherwin-Williams, Benjamin Moore, Home Depot, Lowe's, ABC Supply, QXO) as single-color SVGs with `fill="currentColor"`, imported as Astro SVG components so they inline and take the text color. Paths are taken unchanged from each company's own vector logo (or Wikimedia Commons where the site has none), only recolored. Lettering knocked out of a solid block is painted `var(--color-bg)`. Daltile has no vector logo: `daltile.png` is its PNG turned into an alpha mask and drawn in the text color with CSS `mask`. Keep every logo one color
 - `fonts/` — `LibreBaskerville-400.woff2`, `LibreBaskerville-700.woff2`, `LibreFranklin-Variable.woff2` (latin subsets from Fontsource)

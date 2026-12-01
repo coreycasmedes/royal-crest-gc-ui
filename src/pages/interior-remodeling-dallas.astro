@@ -1,0 +1,29 @@
+---
+import ServicePage from '@/layouts/ServicePage.astro'
+import FeaturedProject from '@/components/service/FeaturedProject.astro'
+import officeWideImg from '@/assets/interiors/office_library_wide.webp'
+import officeAlternateImg from '@/assets/interiors/office_library_alternate.webp'
+import officeTourVideo from '@/assets/interiors/office_library_tour.mp4'
+import { BUSINESS } from '@/lib/business'
+---
+
+<ServicePage
+  service="interiors"
+  title={`Dallas Interior Remodeling | ${BUSINESS.name}`}
+  description="Interior remodeling and finish work for historic and modern homes in Dallas and nearby communities. See a home office with a hidden bookcase door and request a free estimate."
+  heading="Interior Remodeling in Dallas and Nearby Communities"
+  intro={`${BUSINESS.name} remodels and finishes the interiors of historic and modern homes, with a co-owner overseeing every job.`}
+  showRoofingCredentials={false}
+>
+  <FeaturedProject
+    slot="featured"
+    title="Home Office and Library Refresh with a Hidden Bookcase Door"
+    description="Deep blue shelves give this home office its character, and one bookcase swings open into the bedroom. Royal Crest installed and painted four bookshelves, fitted and finished the concealed door, and installed decorative wall panels and crown molding. Satin-stained doors and baseboards completed the look. The project also included wall painting and bedroom ceiling retexturing and painting."
+    video={{
+      src: officeTourVideo,
+      label: 'Home office and library with a hidden bookcase door',
+      preview: { src: officeWideImg, alt: 'Wide view of a home office with deep blue bookshelves and stained wood doors' },
+    }}
+    galleryPhoto={{ src: officeAlternateImg, alt: 'The same home office from another angle, with blue bookshelves beside a stained wood door' }}
+  />
+</ServicePage>

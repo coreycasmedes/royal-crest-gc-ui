@@ -1,0 +1,59 @@
+---
+import { Image } from 'astro:assets'
+import type { ImageMetadata } from 'astro'
+import TapToPlayVideo from '@/components/ui/TapToPlayVideo.astro'
+
+interface Photo {
+  src: ImageMetadata
+  alt: string
+}
+
+interface Props {
+  title: string
+  description: string
+  video: { src: string; label: string; preview: Photo }
+  galleryPhoto: Photo
+}
+
+const { title, description, video, galleryPhoto } = Astro.props
+const PHOTO_WIDTHS = [480, 800, 1200]
+const PHOTO_SIZES = '(min-width: 1280px) 572px, (min-width: 1024px) calc(50vw - 58px), (min-width: 640px) calc(50vw - 42px), calc(100vw - 64px)'
+---
+
+{/* Directly below the intro, so on desktop it is partly above the fold: no reveal. */}
+<section class="bg-bg pb-20 lg:pb-24">
+  <div class="max-w-[1260px] mx-auto px-8 lg:px-12">
+    <div class="grid grid-cols-1 gap-6 border-t border-surface pt-16 lg:grid-cols-2 lg:gap-x-5 lg:pt-20">
+      <h2
+        class="font-heading font-bold leading-tight text-text text-balance lg:pr-10"
+        style="font-size: clamp(1.8rem, 3vw, 2.6rem)"
+      >
+        {title}
+      </h2>
+      <p class="max-w-2xl text-base leading-relaxed text-pretty text-text/70 md:text-lg">{description}</p>
+    </div>
+
+    <div class="mt-12 grid grid-cols-1 items-start gap-5 sm:grid-cols-2">
+      <TapToPlayVideo
+        src={video.src}
+        label={video.label}
+        preview={{ ...video.preview, widths: PHOTO_WIDTHS, sizes: PHOTO_SIZES }}
+      />
+      <Image
+        src={galleryPhoto.src}
+        alt={galleryPhoto.alt}
+        widths={PHOTO_WIDTHS}
+        sizes={PHOTO_SIZES}
+        class="aspect-[4/3] w-full rounded-xl object-cover"
+        style="filter: saturate(0.9) brightness(1.02)"
+      />
+    </div>
+
+    <a
+      href="#contact"
+      class="mt-10 inline-block rounded-2xl px-8 py-3 text-center text-[0.78rem] font-semibold tracking-[0.08em] uppercase bg-deep text-bg hover:bg-accent-ink transition-colors duration-300"
+    >
+      Request an Estimate
+    </a>
+  </div>
+</section>

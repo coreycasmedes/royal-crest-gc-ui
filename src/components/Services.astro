@@ -1,26 +1,39 @@
 ---
-import { IconHome2, IconHomeCog, IconHammer, IconFence } from '@tabler/icons-react'
+import { IconHome2, IconHomeCog, IconHammer, IconFence, IconArmchair } from '@tabler/icons-react'
 import ServiceCard from './ui/ServiceCard.astro'
 import backyardDeckImg from '@/assets/backyard_deck1.webp'
 import gutterImg from '@/assets/IMG_4673.webp'
 import exteriorWorkImg from '@/assets/IMG_3919_edited.webp'
+import officeImg from '@/assets/interiors/office_library_wide.webp'
 import bigRoofImg from '@/assets/big_roof.webp'
 import { BUSINESS } from '@/lib/business'
 import { page } from '@/lib/links'
 import { SERVICES } from '@/lib/services'
 
-// The lg aspect ratios give a 3-column and a 2-column photo the same height, so each row stays level.
+// From lg up, 15 columns fit a wide and a narrow card (9 + 6) above three equal ones (5 each).
+// The lg aspect ratios give the wide and the narrow photo the same height, so the row stays level.
 // `sizes` mirrors this layout so each photo is downloaded at the width it is shown.
 const SIZES_BELOW_LG = '(min-width: 640px) calc(50vw - 64px), calc(100vw - 96px)'
 const WIDE_CARD = {
-  span: 'lg:col-span-3',
+  span: 'lg:col-span-9',
   aspect: 'aspect-[3/2] lg:aspect-[16/9]',
   sizes: `(min-width: 1280px) 680px, (min-width: 1024px) calc(60vw - 90px), ${SIZES_BELOW_LG}`,
 }
 const NARROW_CARD = {
-  span: 'lg:col-span-2',
+  span: 'lg:col-span-6',
   aspect: 'aspect-[3/2] lg:aspect-[9/8]',
   sizes: `(min-width: 1280px) 450px, (min-width: 1024px) calc(40vw - 80px), ${SIZES_BELOW_LG}`,
+}
+const THIRD_CARD = {
+  span: 'lg:col-span-5',
+  aspect: 'aspect-[3/2]',
+  sizes: `(min-width: 1280px) 350px, (min-width: 1024px) calc(33vw - 72px), ${SIZES_BELOW_LG}`,
+}
+// The fifth card would sit alone in the two-column layout, so there it fills the row.
+const LAST_THIRD_CARD = {
+  span: 'sm:col-span-2 lg:col-span-5',
+  aspect: 'aspect-[3/2] sm:aspect-[2/1] lg:aspect-[3/2]',
+  sizes: '(min-width: 1280px) 350px, (min-width: 1024px) calc(33vw - 72px), calc(100vw - 96px)',
 }
 
 const items = [
@@ -41,17 +54,25 @@ const items = [
     image: { src: exteriorWorkImg, alt: `Exterior finish work by ${BUSINESS.name}`, position: 'object-[50%_60%]' },
   },
   {
+    title: 'Interiors',
+    description: 'Bookshelves, wall panels, crown molding, doors and painting.',
+    Icon: IconArmchair,
+    layout: THIRD_CARD,
+    href: page(SERVICES.interiors.path),
+    image: { src: officeImg, alt: `Home office with deep blue bookshelves, finished by ${BUSINESS.name}` },
+  },
+  {
     title: 'Home Improvement',
     description: 'Upgrades and repairs that raise the value of your home.',
     Icon: IconHomeCog,
-    layout: NARROW_CARD,
+    layout: THIRD_CARD,
     image: { src: gutterImg, alt: `Copper gutter installation by ${BUSINESS.name}`, position: 'object-[50%_78%]' },
   },
   {
     title: 'Decks & Outdoor Living',
     description: 'Custom decks, patios, and outdoor spaces built for how Texans actually live.',
     Icon: IconFence,
-    layout: WIDE_CARD,
+    layout: LAST_THIRD_CARD,
     image: { src: backyardDeckImg, alt: `Custom backyard deck built by ${BUSINESS.name}` },
   },
 ]
@@ -78,7 +99,7 @@ const items = [
     </div>
 
     {/* The reveal sits on a wrapper so its transition and delay do not override the card's hover transition. */}
-    <div data-reveal="0.06" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-5 lg:grid-cols-5">
+    <div data-reveal="0.06" class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:gap-5 lg:grid-cols-15">
       {items.map(({ title, description, Icon, layout, image, href }, i) => (
         <div class={`${layout.span} reveal delay-${i + 1}`}>
           <ServiceCard
