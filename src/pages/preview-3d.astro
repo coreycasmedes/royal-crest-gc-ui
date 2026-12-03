@@ -1,0 +1,123 @@
+---
+import Base from '@/layouts/Base.astro'
+import Header from '@/components/Header'
+import Contact from '@/components/Contact.astro'
+import Footer from '@/components/Footer.astro'
+import MobileActionBar from '@/components/MobileActionBar'
+import HouseTour from '@/components/tour/HouseTour'
+import { IconPhone } from '@tabler/icons-react'
+import { BUSINESS, callLabel, telHref } from '@/lib/business'
+import { page } from '@/lib/links'
+import { LAYER } from '@/lib/layers'
+import { SERVICES } from '@/lib/services'
+import { TOUR_STOPS, type TourStopId } from '@/lib/house-tour'
+
+// Copy is taken from the home page's services section; nothing here is new.
+const copy: Record<Exclude<TourStopId, 'overview' | 'quote'>, { title: string; text: string; link: { href: string; label: string } }> = {
+  roofing: {
+    title: 'Roofing',
+    text: 'Premium protection built for Texas weather.',
+    link: { href: page(SERVICES.roofing.path), label: 'Learn More' },
+  },
+  exterior: {
+    title: 'Exterior',
+    text: 'Siding, painting, masonry, stucco and windows, built to last.',
+    link: { href: page(SERVICES.exterior.path), label: 'Learn More' },
+  },
+  interior: {
+    title: 'Interior Finishes',
+    text: 'Upgrades and repairs that raise the value of your home.',
+    link: { href: '#contact', label: 'Get a Quote' },
+  },
+  outdoor: {
+    title: 'Decks & Outdoor Living',
+    text: 'Custom decks, patios, and outdoor spaces built for how Texans actually live.',
+    link: { href: '#contact', label: 'Get a Quote' },
+  },
+}
+
+const primaryButton =
+  'inline-flex min-w-52 items-center justify-center gap-2 rounded-2xl px-6 py-3 text-[0.78rem] font-semibold tracking-[0.08em] uppercase bg-deep text-bg hover:bg-accent-ink transition-colors duration-300'
+const outlineButton =
+  'min-w-52 rounded-2xl text-center border border-text/20 text-text px-6 py-3 text-[0.78rem] font-semibold tracking-[0.08em] uppercase hover:border-text transition-colors duration-300'
+const chapterClass = 'flex min-h-[62svh] flex-col justify-center py-14 lg:min-h-svh lg:py-24'
+---
+
+<Base
+  title={`3D Home Tour (Preview) | ${BUSINESS.name}`}
+  description={`A scroll-through tour of the work ${BUSINESS.name} does on a home, from the roof to the back patio.`}
+  noindex
+>
+  <Header client:idle />
+  <main>
+    <section id="tour" class="relative bg-bg">
+      <div class="mx-auto max-w-[1440px] lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,8fr)] lg:gap-12 lg:px-12">
+        {/* On phones the model sits above the text and the chapters scroll underneath it */}
+        <div class={`sticky top-[88px] ${LAYER.inSection} h-[46svh] bg-bg px-4 pb-3 lg:top-0 lg:col-start-2 lg:row-start-1 lg:h-svh lg:px-0 lg:pt-24 lg:pb-8`}>
+          <div class="h-full overflow-hidden rounded-2xl bg-surface/40">
+            <HouseTour client:idle />
+          </div>
+        </div>
+
+        <div class="px-8 lg:col-start-1 lg:row-start-1 lg:px-0">
+          {TOUR_STOPS.map(({ id }) => {
+            if (id === 'overview') {
+              return (
+                <article data-tour-chapter class="flex min-h-[40svh] flex-col justify-start pt-4 pb-14 lg:min-h-svh lg:justify-center lg:py-24">
+                  <h1
+                    class="font-heading font-bold leading-[1.08] tracking-tight text-text"
+                    style="font-size: clamp(2.3rem, 4.4vw, 4.2rem)"
+                  >
+                    Exterior and Interior Finishes on Historic and Modern Homes
+                  </h1>
+                  <div id="hero-actions" class="mt-8 flex flex-wrap gap-2">
+                    <a href={telHref} class={primaryButton}>
+                      <IconPhone aria-hidden="true" className="h-4 w-4" stroke={2} />
+                      {callLabel}
+                    </a>
+                    <a href="#contact" class={outlineButton}>Get a Quote</a>
+                  </div>
+                </article>
+              )
+            }
+            if (id === 'quote') {
+              return (
+                <article data-tour-chapter data-reveal class={chapterClass}>
+                  <div class="reveal">
+                    <h2 class="font-heading font-bold leading-tight text-text" style="font-size: clamp(2.2rem, 4vw, 3.2rem)">
+                      Tell Us About Your Home
+                    </h2>
+                    <div class="mt-8 flex flex-wrap gap-2">
+                      <a href="#contact" class={primaryButton}>Get a Quote</a>
+                      <a href={telHref} class={outlineButton}>{callLabel}</a>
+                    </div>
+                  </div>
+                </article>
+              )
+            }
+            const { title, text, link } = copy[id]
+            return (
+              <article data-tour-chapter data-reveal class={chapterClass}>
+                <div class="reveal max-w-md">
+                  <h2 class="font-heading font-bold leading-tight text-text" style="font-size: clamp(2.2rem, 4vw, 3.2rem)">
+                    {title}
+                  </h2>
+                  <p class="mt-5 text-[1.05rem] leading-relaxed text-text/70">{text}</p>
+                  <a
+                    href={link.href}
+                    class="mt-7 inline-block text-[0.76rem] font-semibold tracking-[0.1em] uppercase pb-0.5 border-b border-text text-text hover:text-accent-ink hover:border-accent-ink transition-colors duration-200"
+                  >
+                    {link.label} <span aria-hidden="true">→</span>
+                  </a>
+                </div>
+              </article>
+            )
+          })}
+        </div>
+      </div>
+    </section>
+    <Contact />
+  </main>
+  <Footer />
+  <MobileActionBar client:idle />
+</Base>

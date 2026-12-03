@@ -120,6 +120,7 @@ src/
     projects/index.astro — All projects
     projects/[slug].astro — One page per project in src/content/projects
     privacy.astro       — Privacy policy, linked from the footer and the quote form
+    preview-3d.astro    — Scroll-driven 3D house tour mock (noindex, not in the sitemap)
     manifest.webmanifest.ts — Web app manifest (name from business.ts, Android icons)
     sitemap.xml.ts      — /sitemap.xml: the .astro pages plus written-up projects
   content/projects/     — One .md per project (schema in src/content.config.ts)
@@ -142,6 +143,7 @@ src/
     Footer.astro        — Logo, nav, services list, CTA
     service/ProjectCards.astro — Project card grid linking to project pages
     MobileActionBar.tsx — client:idle. Call / Get a Quote bar on phones
+    tour/               — HouseTour.tsx (client:idle, React Three Fiber canvas and scroll camera rig), PlaceholderHouse.tsx (stand-in model built from boxes), parts.tsx, materials.ts (canvas-drawn textures)
     ui/
       ServiceCard.astro         — Service card with a responsive photo; whole card is a link
       VideoText.astro           — Video clipped to text by an SVG mask built at build time; no React
@@ -158,6 +160,7 @@ src/
     testimonials.ts     — Review excerpts, tagged by service
     structured-data.ts  — BUSINESS_ID, breadcrumb and Service JSON-LD
     layers.ts           — z-index scale (LAYER class strings)
+    house-tour.ts       — 3D tour stops: camera position and target per chapter
     utils.ts            — cn() utility (clsx + tailwind-merge)
   assets/               — Photos, video, logos and fonts (see Images)
 ```
