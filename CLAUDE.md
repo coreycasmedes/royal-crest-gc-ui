@@ -161,7 +161,7 @@ src/
     testimonials.ts     — Review excerpts, tagged by service
     structured-data.ts  — BUSINESS_ID, breadcrumb and Service JSON-LD
     layers.ts           — z-index scale (LAYER class strings)
-    house-tour.ts       — House tour chapter ids (camera stops live in scripts/tour/build_scene.py)
+    house-tour.ts       — House tour chapter ids (camera stops live in scripts/tour/tudor/tour_scene.py)
     utils.ts            — cn() utility (clsx + tailwind-merge)
   assets/               — Photos, video, logos and fonts (see Images)
 ```
@@ -259,17 +259,17 @@ Kept as originals and **not shipped** (nothing imports them, so they are not in 
 
 ## House tour frames
 
-`/preview-3d/` plays a camera flight around a house rendered in Blender, one frame per scroll step. The pipeline lives in `scripts/tour/`:
+`/preview-3d/` plays a camera flight around a 1920s Tudor Revival house on a Highland Park street, rendered in Blender, one frame per scroll step. The pipeline lives in `scripts/tour/` (the Tudor house in `scripts/tour/tudor/`, whose README covers the parts and the photo look):
 
-1. `python3 scripts/tour/fetch_assets.py` downloads the Poly Haven textures and models (CC0, no attribution needed) into `.tour-assets/` (git-ignored).
-2. `Blender -b --factory-startup --python scripts/tour/build_scene.py -- --variant wide --still 0,36` builds the scene and test-renders frames (`--samples 12 --percent 50` for a quick look); `--render` renders all of them (Cycles, Metal GPU, resumable). Render both variants: `wide` (1600x900, landscape screens, about 80 s a frame on an M2) and `tall` (608x1080, portrait screens, about 40 s). The lens shift in VARIANTS keeps the house clear of the text panel. On macOS below 13.3, Blender's bundled numpy fails to load. Run `pip install --target .tour-assets/pylib numpy==1.26.4` first; the script loads that copy.
+1. `python3 scripts/tour/fetch_assets.py` and `python3 scripts/tour/tudor/fetch_tudor_assets.py` download the Poly Haven textures, models and sky HDRIs (CC0, no attribution needed) into `.tour-assets/` (git-ignored).
+2. `Blender -b --factory-startup --python scripts/tour/tudor/tour_scene.py -- --variant wide --still 0,36 --samples 16 --percent 50` builds the scene and test-renders frames; `--render --samples 24` renders all of them into `.tour-assets/render-tudor/` (Cycles, Metal GPU, resumable). Render both variants: `wide` (1600x900, landscape screens, about 90 s a frame on an M2) and `tall` (608x1080, portrait screens, about 50 s). The lens shift in VARIANTS keeps the house clear of the text panel. Peak memory is about 12 GB, so run one Blender at a time. On macOS below 13.3, Blender's bundled numpy fails to load. Run `pip install --target .tour-assets/pylib numpy==1.26.4` first; the scripts load that copy. `scripts/tour/build_scene.py` is the earlier placeholder house, kept for reference.
 3. `scripts/tour/encode_frames.sh` writes `src/assets/tour/frames/wide/` and `tall/` WebP files. TourFrames picks a set by screen shape.
 
 Inside the tour, any wheel turn, swipe or arrow key glides the page to the next chapter (`chapter-snap.ts`, from wheel, touch and key events, never scroll events) while the frames play the swoop. Past the last chapter the page scrolls normally; under reduced motion it scrolls normally throughout and the picture jumps between stops.
 
 The tour puts text over the picture, against the "no text over photos" rule: the owner's choice for this page. The text sits on a solid `bg-bg` panel, never directly on the image.
 
-The stops in `build_scene.py` (STOPS) and the chapters in `src/lib/house-tour.ts` must stay the same length. Frames per swoop is derived from the frame count, so changing FRAMES_PER_SWOOP only needs a re-render.
+The stops in `tour_scene.py` (STOPS) and the chapters in `src/lib/house-tour.ts` must stay the same length. Frames per swoop is derived from the frame count, so changing FRAMES_PER_SWOOP only needs a re-render.
 
 ## Deployment
 

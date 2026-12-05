@@ -3,7 +3,7 @@ import { TOUR_STOPS } from '@/lib/house-tour'
 import { attachChapterSnap } from './chapter-snap'
 
 /*
- * Plays the house tour rendered in Blender (scripts/tour/build_scene.py) as you scroll, full
+ * Plays the house tour rendered in Blender (scripts/tour/tudor/tour_scene.py) as you scroll, full
  * screen. Wide frames are for landscape screens, tall frames for portrait ones. Frames are
  * numbered along the camera path, with a stop every FRAMES_PER_SWOOP frames. Each scroll
  * gesture glides to the next chapter (chapter-snap.ts), which plays the swoop between stops.

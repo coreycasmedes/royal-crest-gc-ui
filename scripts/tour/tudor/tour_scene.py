@@ -1,0 +1,693 @@
+"""The Tudor Revival house tour for /preview-3d/: builds the house (the front from the Tudor parts, a
+furnished ground floor for the cutaway, a back terrace) on its Highland Park street with the look
+from photo.py, keys the scroll camera and renders one frame per step.
+
+Run from the repo root, one Blender process at a time:
+  Blender -b --factory-startup --python scripts/tour/tudor/tour_scene.py -- --variant wide --still 0,36 --samples 16 --percent 50
+  Blender -b --factory-startup --python scripts/tour/tudor/tour_scene.py -- --variant wide --render
+  Blender -b --factory-startup --python scripts/tour/tudor/tour_scene.py -- --variant tall --render
+Frames go to .tour-assets/render-tudor/<variant>/frame_NNNN.png; a stopped render picks up from
+the first missing frame. Then scripts/tour/encode_frames.sh turns them into the page's WebP sets.
+
+Coordinates are Blender's (z up), in the frame of preview_parts.build_facade: the house fronts
+toward -y, the main block's front wall is at y = 2 and its back wall at y = 11.
+"""
+
+import math
+import pathlib
+import random
+import sys
+
+HERE = pathlib.Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+
+import parts  # noqa: E402  (also puts .tour-assets/pylib on sys.path)
+import preview_parts as pv  # noqa: E402
+import photo  # noqa: E402
+import bpy  # noqa: E402
+from mathutils import Vector  # noqa: E402
+
+RENDER_DIR = parts.ASSETS / "render-tudor"
+
+# Camera stops, one per chapter in src/lib/house-tour.ts (keep the two lists the same length):
+# overview, roofing, exterior, interior (cutaway), outdoor (back terrace), quote.
+STOPS = [
+    ((22.0, -21.0, 12.5), (-1.5, 5.5, 3.2)),
+    ((10.5, -7.0, 13.5), (-0.5, 5.0, 7.0)),
+    ((-6.5, -7.8, 2.0), (-1.6, 1.2, 2.6)),
+    ((2.0, -3.4, 15.5), (-0.8, 6.2, 0.4)),
+    ((8.5, 25.5, 4.2), (-1.0, 13.5, 1.4)),
+    ((28.0, -2.5, 17.0), (-0.5, 6.0, 3.6)),
+]
+CUTAWAY_STOP = 3
+FRAMES_PER_SWOOP = 36
+FRAME_COUNT = FRAMES_PER_SWOOP * (len(STOPS) - 1) + 1
+# Two frame sets for a full-screen page. The lens shift moves the house clear of the text panel:
+# to the right of the left-hand panel on desktop, above the bottom panel on phones.
+# angle is the field of view across the longer side.
+VARIANTS = {
+    "wide": {"size": (1600, 900), "angle": 62, "shift": (-0.15, 0.0)},
+    "tall": {"size": (608, 1080), "angle": 68, "shift": (0.0, -0.17)},
+}
+
+BASE, PLATE = 0.4, 3.6           # floor level and wall plate (the ground floor is 3.2 m)
+MX0, MX1 = -9.0, 7.5             # main block, x
+FRONT, BACK = 2.0, 11.0          # main block, outer wall faces
+T = 0.36                         # wall thickness
+VX0, VX1, VY = -2.5, -0.5, 0.7   # entry vestibule
+WX0, WX1 = -0.5, 6.0             # front cross-gabled wing (front face y = 0)
+TERRACE = (-4.4, 5.0, BACK + 0.35, 17.6)
+
+
+# ------------------------------------------------------------------ helpers
+
+def place(root, location, rot_z=0.0):
+    return pv.place(root, location, rot_z)
+
+
+def wall_x(name, x0, x1, y0, y1, z0, z1, holes=(), slot_name="brick", lining=None, bevel=0.004):
+    """A wall in the xz plane, y0..y1 thick, with rectangular holes (x0, x1, z0, z1). lining "+y" or
+    "-y" adds a 1.5 cm plaster face on that side, cut with the same holes."""
+    pieces = parts._cut([[(x0, z0), (x1, z0), (x1, z1), (x0, z1)]], holes)
+    m = parts.Mesh()
+    for poly in pieces:
+        m.prism_xz(poly, y0, y1, slot_name, 0.5)
+    if lining:
+        ly = (y1, y1 + 0.015) if lining == "+y" else (y0 - 0.015, y0)
+        for poly in pieces:
+            m.prism_xz(poly, ly[0], ly[1], "plaster", 0.5)
+    return m.build(name, bevel=bevel)
+
+
+def wall_y(name, y0, y1, x0, x1, z0, z1, holes=(), slot_name="brick", lining=None, bevel=0.004):
+    """A wall in the yz plane, x0..x1 thick, holes (y0, y1, z0, z1); lining "+x" or "-x"."""
+    pieces = parts._cut([[(y0, z0), (y1, z0), (y1, z1), (y0, z1)]], holes)
+    m = parts.Mesh()
+    for poly in pieces:
+        m.prism_yz(poly, x0, x1, slot_name, 0.5)
+    if lining:
+        lx = (x1, x1 + 0.015) if lining == "+x" else (x0 - 0.015, x0)
+        for poly in pieces:
+            m.prism_yz(poly, lx[0], lx[1], "plaster", 0.5)
+    return m.build(name, bevel=bevel)
+
+
+def window(name, w, h, at, rot_z=0.0, hero=True, **kw):
+    """A leaded casement; in the hero house the room behind is real, so only curtains are added.
+    Returns the part and its hole in wall coordinates (along, along, z0, z1)."""
+    win = parts.leaded_casement(w, h, interior=False if hero else "curtains", name=name, **kw)
+    if hero:
+        rnd = random.Random(name)
+        m = parts.Mesh()
+        parts.curtains(m, -w / 2, w / 2, 0.0, h, win["wall_depth_min"] + 0.12, rnd)
+        parts.attach(m.build(f"{name}_curtains"), win)
+    place(win, at, rot_z)
+    ow = win["opening_width"]
+    along = at[0] if abs(math.sin(rot_z)) < 0.5 else at[1]
+    return win, (along - ow / 2, along + ow / 2, at[2] - 0.055, at[2] + win["opening_top"])
+
+
+def instance(asset_id, location, rot_z=0.0, height=None, scale=1.0):
+    return photo.instance(asset_id, location, rot_z, height=height, scale=scale)
+
+
+def light(name, location, energy, colour=(1.0, 0.78, 0.52), size=0.4):
+    data = bpy.data.lights.new(name, "POINT")
+    data.energy = energy
+    data.color = colour
+    data.shadow_soft_size = size
+    obj = bpy.data.objects.new(name, data)
+    bpy.context.collection.objects.link(obj)
+    obj.location = location
+    return obj
+
+
+# -------------------------------------------------------------------- house
+
+def build_house():
+    """The hero house. Returns the objects that lift away for the cutaway (roofs, gables, ceiling)."""
+    cut = []
+    m_rise = (BACK - FRONT) / 2 * math.tan(math.radians(50))
+
+    # Front windows and the door (as in preview_parts.build_facade).
+    win_a, hole_a = window("win_a", 1.8, 1.55, (-4.3, FRONT, 1.25), lights=3, cames="diamond", transom=True)
+    door = parts.tudor_arch_door(1.0, 2.25, T, name="door")
+    place(door, ((VX0 + VX1) / 2, VY, BASE))
+    dw = door["opening_width"]
+    hall_door = (-2.0, -1.0, BASE, BASE + 2.3)
+    wall_x("main_front", MX0, -0.5, FRONT, FRONT + T, BASE, PLATE, [hole_a, hall_door], lining="+y")
+    wall_x("main_front_r", WX1, MX1, FRONT, FRONT + T, BASE, PLATE, lining="+y")
+
+    # Back wall: French doors to the terrace, a living room window, a kitchen window.
+    back = []
+    _, h = window("french", 2.4, 2.35, (0.3, BACK, BASE + 0.055), math.pi, lights=4, cames="grid")
+    back.append(h)
+    _, h = window("win_back_l", 1.8, 1.55, (-6.0, BACK, 1.25), math.pi, lights=3, cames="diamond", transom=True)
+    back.append(h)
+    _, h = window("win_back_k", 1.6, 1.2, (5.3, BACK, 1.55), math.pi, lights=3, cames="diamond")
+    back.append(h)
+    # The casement mirrors its hole when turned, so flip each hole about its own centre (symmetric).
+    wall_x("main_back", MX0, MX1, BACK - T, BACK, BASE, PLATE, back, lining="-y")
+
+    # End walls, brick to the plate; half-timbered gables above lift with the roof.
+    _, h_l = window("win_end_l", 1.6, 1.45, (MX0, 6.5, 1.3), -math.pi / 2, lights=3, cames="diamond")
+    _, h_r = window("win_end_r", 1.2, 1.2, (MX1, 8.6, 1.55), math.pi / 2, lights=2, cames="diamond")
+    wall_y("end_l", FRONT, BACK, MX0, MX0 + T, BASE, PLATE, [h_l], lining="+x")
+    wall_y("end_r", FRONT, BACK, MX1 - T, MX1, BASE, PLATE, [h_r], lining="-x")
+    for x, rot, nm in ((MX0, -math.pi / 2, "gable_end_l"), (MX1, math.pi / 2, "gable_end_r")):
+        g = parts.half_timber_gable(BACK - FRONT, m_rise, 0.22, pattern="braced", name=nm)
+        cut.append(place(g, (x, (FRONT + BACK) / 2, PLATE), rot))
+
+    # Plinth under everything, oak floor inside.
+    plinth = parts.Mesh()
+    plinth.box((MX0 - 0.04, FRONT - 0.04, 0.0), (MX1 + 0.04, BACK + 0.04, BASE - 0.02), "brick", 0.3)
+    plinth.box((WX0 - 0.04, -0.04, 0.0), (WX1 + 0.04, FRONT, BASE - 0.02), "brick", 0.3)
+    plinth.box((VX0 - 0.04, VY - 0.04, 0.0), (VX1, FRONT, BASE - 0.02), "brick", 0.3)
+    plinth.build("plinth", bevel=0.004)
+    floor = parts.Mesh()
+    floor.box((MX0 + T, FRONT + T, BASE - 0.03), (MX1 - T, BACK - T, BASE), "floor", 0.5)
+    floor.box((WX0 + T, T, BASE - 0.03), (WX1 - T, FRONT + T, BASE), "floor", 0.5)
+    floor.box((VX0 + T, VY + T, BASE - 0.03), (VX1 - T, FRONT, BASE), "floor", 0.5)
+    floor.build("floor")
+    flags = parts.Mesh()
+    flags.box((3.07, 6.47, BASE), (MX1 - T, BACK - T, BASE + 0.004), "paving", 0.5)
+    flags.build("kitchen_floor", uv_random=False)
+
+    # Roofs and chimney.
+    main_roof = parts.steep_roof(MX1 - MX0, BACK - FRONT, 50, ridge="x", name="main_roof")
+    cut.append(place(main_roof, ((MX0 + MX1) / 2, (FRONT + BACK) / 2, PLATE)))
+    place(parts.tudor_chimney(2.2, 0.75, 11.6, pots=3, eave=PLATE - 0.2, back=1.1, name="chimney"),
+          (-6.9, FRONT, 0.0))
+    d = 0.55
+    t50 = math.tan(math.radians(50))
+    cut.append(place(parts.dormer(1.8, 1.45, 55, 50, name="dormer"), (-4.3, FRONT + d, PLATE + d * t50)))
+    cut.append(place(parts.dormer(1.8, 1.45, 55, 50, seed=3, name="dormer_back"), (-3.2, BACK - d, PLATE + d * t50),
+                     math.pi))
+    cut.append(place(parts.dormer(1.5, 1.3, 55, 50, seed=5, name="dormer_back_r"), (4.2, BACK - d, PLATE + d * t50),
+                     math.pi))
+
+    # Entry vestibule.
+    wall_x("vest_front", VX0, VX1, VY, VY + T, BASE, 3.3,
+           [((VX0 + VX1) / 2 - dw / 2, (VX0 + VX1) / 2 + dw / 2, BASE, BASE + door["opening_top"])], lining="+y")
+    wall_y("vest_left", VY, FRONT, VX0, VX0 + T, BASE, 3.3, lining="+x")
+    wall_y("vest_right", VY, FRONT, VX1 - T, VX1, BASE, 3.3, lining="-x")
+    vg = parts.Mesh()
+    vrise = (VX1 - VX0) / 2 * math.tan(math.radians(55))
+    vg.prism_xz([(VX0, 3.3), (VX1, 3.3), ((VX0 + VX1) / 2, 3.3 + vrise)], VY, VY + T, "brick", 0.4)
+    cut.append(vg.build("vest_gable", bevel=0.004))
+    vplane = Vector((0, -math.sin(math.radians(50)), math.cos(math.radians(50))))
+    vroof = parts.steep_roof(VX1 - VX0, 2.0, 55, ridge="y", eave_overhang=0.2, gable_overhang=0.2, gutters=False,
+                             bargeboards="front", clip=[(Vector((0, FRONT - 1.7, PLATE - 3.3)), vplane)],
+                             name="vest_roof")
+    cut.append(place(vroof, ((VX0 + VX1) / 2, VY + 1.0, 3.3)))
+
+    # Cross-gabled wing: brick to the plate, a jettied close-studded gable above.
+    wc = (WX0 + WX1) / 2
+    win_b, hole_b = window("win_b", 2.4, 1.6, (wc, 0.0, 1.2), lights=4, cames="diamond", transom=True)
+    wall_x("wing_front", WX0, WX1, 0.0, T, BASE, PLATE, [hole_b], lining="+y")
+    wall_y("wing_left", 0.0, FRONT + T, WX0, WX0 + T, BASE, PLATE, lining="+x")
+    wall_y("wing_right", 0.0, FRONT + T, WX1 - T, WX1, BASE, PLATE, lining="-x")
+    place(parts.quoins(PLATE - BASE, name="quoins_r"), (WX1, 0.0, BASE))
+    place(parts.quoins(PLATE - BASE, name="quoins_l"), (WX0, 0.0, BASE), rot_z=-math.pi / 2)
+    place(parts.string_course(WX1 - WX0 + 0.1, name="water_table"), (wc, 0.0, BASE))
+    jetty = 0.18
+    span = WX1 - WX0
+    pitch = 55
+    rise = span / 2 * math.tan(math.radians(pitch))
+    gwin = (-0.95, 0.95, 0.75, 1.95)
+    cut.append(place(parts.half_timber_gable(span, rise, 0.22, pattern="close_studs", openings=[gwin],
+                                             name="wing_gable"), (wc, -jetty, PLATE)))
+    win_c = parts.leaded_casement(1.9, 1.2, lights=3, cames="diamond", stone_surround=False, reveal=0.12,
+                                  name="win_c")
+    cut.append(place(win_c, (wc, -jetty, PLATE + 0.75)))
+    joist = parts.Mesh()
+    n = int(span / 0.45)
+    for k in range(n + 1):
+        x = WX0 + 0.15 + k * (span - 0.3) / n
+        joist.box((x - 0.07, -jetty - 0.02, PLATE - 0.2), (x + 0.07, 0.0, PLATE - 0.02), "timber", (k * 0.37) % 1)
+    cut.append(joist.build("jetty_joists", bevel=0.006))
+    wing_roof = parts.steep_roof(span, 5.4, pitch, ridge="y", eave_overhang=0.3, gable_overhang=0.35,
+                                 bargeboards="front", clip=[(Vector((0, FRONT - 2.7, 0.0)), vplane)], name="wing_roof")
+    cut.append(place(wing_roof, (wc, 2.7 - jetty, PLATE)))
+    y_top = FRONT + rise / t50
+    for xb, sx, nm in ((WX0, -1, "valley_l"), (WX1, 1, "valley_r")):
+        wn = Vector((sx * math.sin(math.radians(pitch)), 0, math.cos(math.radians(pitch))))
+        before = set(bpy.data.objects)
+        parts.valley_flashing((wc, y_top, PLATE + rise + 0.02), (xb, FRONT, PLATE + 0.02), wn, vplane, name=nm)
+        cut.extend(o for o in bpy.data.objects if o not in before and o.parent is None)
+
+    # Downspouts, creeping fig.
+    place(parts.downspout(PLATE - 0.3, name="downspout"), (-8.7, FRONT, 0.0))
+    place(parts.downspout(PLATE - 0.3, seed=1, name="downspout_bl"), (-8.7, BACK, 0.0), math.pi)
+    place(parts.downspout(PLATE - 0.3, seed=2, name="downspout_br"), (7.2, BACK, 0.0), math.pi)
+    place(parts.creeping_fig(2.25, 3.4, name="fig_chimney"), (-6.9, FRONT - 0.75 - 0.036, 0.0))
+    place(parts.creeping_fig(0.75, 2.6, seed=1, name="fig_chimney_side"), (-8.0 - 0.036, FRONT - 0.38, 0.0),
+          rot_z=-math.pi / 2)
+    place(parts.creeping_fig(1.4, 2.2, seed=2, name="fig_wing"), (WX1 - 0.8, -0.016, 0.0))
+    place(parts.creeping_fig(2.0, 2.4, seed=3, name="fig_back"), (-3.0, BACK + 0.016, 0.0), math.pi)
+
+    # Ceiling (with oak beams over the living room) lifts with the roof.
+    ceil = parts.Mesh()
+    # Kept thin and inside the wall faces so it never shows through the slates at the eaves.
+    ceil.box((MX0 + 0.2, FRONT + 0.2, PLATE), (MX1 - 0.2, BACK - 0.2, PLATE + 0.04), "plaster", 0.5)
+    ceil.box((WX0 + 0.2, 0.2, PLATE), (WX1 - 0.2, FRONT + 0.2, PLATE + 0.04), "plaster", 0.5)
+    ceil.box((VX0 + 0.05, VY + 0.05, 3.3), (VX1 - 0.05, FRONT + 0.05, 3.42), "plaster", 0.5)
+    rnd = random.Random(9)
+    for k in range(6):
+        x = MX0 + T + 0.6 + k * 1.05
+        ceil.box((x - 0.1, FRONT + T, PLATE - 0.24), (x + 0.1, BACK - T, PLATE), "timber", rnd.random())
+    ceil.box((-2.8 - 0.12, FRONT + T, PLATE - 0.3), (-2.8 + 0.12, BACK - T, PLATE), "timber", 0.3)
+    cut.append(ceil.build("ceiling", bevel=0.006))
+    return cut
+
+
+def build_interior():
+    """The ground floor seen in the cutaway: living room with an inglenook-style fireplace, a front
+    sitting room in the wing, dining by the French doors, a kitchen at the back right."""
+    ins = []   # objects that hang from the ceiling and lift with it
+    z0, z1 = BASE, PLATE
+    # Partitions (plaster both faces), with wide cased openings.
+    wall_y("part_a", FRONT + T, BACK - T, -2.86, -2.74, z0, z1, [(3.6, 5.6, z0, z0 + 2.4), (7.4, 9.6, z0, z0 + 2.4)],
+           "plaster")
+    wall_y("part_b", 6.4, BACK - T, 2.94, 3.06, z0, z1, [(7.6, 9.2, z0, z0 + 2.3)], "plaster")
+    wall_x("part_c", 3.0, MX1 - T, 6.34, 6.46, z0, z1, [(4.1, 5.5, z0, z0 + 2.3)], "plaster")
+
+    # Fireplace on the chimney wall: a plaster breast, stone surround, sooty firebox, oak mantel.
+    fx, fy = -6.9, FRONT + T + 0.015
+    fp = parts.Mesh()
+    for poly in parts._cut([[(fx - 1.2, z0), (fx + 1.2, z0), (fx + 1.2, z1), (fx - 1.2, z1)]],
+                           [(fx - 0.55, fx + 0.55, z0, z0 + 0.9)]):
+        fp.prism_xz(poly, fy, fy + 0.5, "plaster", 0.5)
+    for poly in parts._cut([[(fx - 0.9, z0), (fx + 0.9, z0), (fx + 0.9, z0 + 1.2), (fx - 0.9, z0 + 1.2)]],
+                           [(fx - 0.55, fx + 0.55, z0, z0 + 0.9)]):
+        fp.prism_xz(poly, fy + 0.5, fy + 0.56, "stone", 0.4)
+    fp.box((fx - 0.55, fy, z0), (fx + 0.55, fy + 0.2, z0 + 0.9), "soot", 0.5)
+    fp.box((fx - 1.05, fy + 0.5, z0 + 1.2), (fx + 1.05, fy + 0.76, z0 + 1.3), "timber", 0.6)
+    fp.box((fx - 1.1, fy + 0.5, z0), (fx + 1.1, fy + 1.1, z0 + 0.03), "stone", 0.2)
+    fp.build("fireplace", bevel=0.005)
+    embers = parts.Mesh()
+    rnd = random.Random(3)
+    for i in range(7):
+        x = fx - 0.3 + i * 0.1
+        embers.box((x, fy + 0.25, z0), (x + 0.07, fy + 0.4, z0 + 0.04 + rnd.random() * 0.05), "glow", rnd.random())
+    embers.build("embers")
+    light("fire", (fx, fy + 0.45, z0 + 0.3), 60, (1.0, 0.45, 0.15), 0.25)
+
+    # Living room.
+    rug = parts.Mesh()
+    rug.box((-8.3, 3.6, z0), (-4.6, 7.4, z0 + 0.012), "rug", 0.5)
+    rug.box((-0.6, 7.2, z0), (2.4, 10.0, z0 + 0.012), "rug", 0.8)
+    rug.box((0.4, 1.0, z0), (4.6, 4.6, z0 + 0.012), "rug2", 0.5)
+    rug.build("rugs", bevel=0.004)
+    instance("Sofa_01", (fx, 6.4, z0), 0.0, height=0.85)
+    instance("ArmChair_01", (-8.1, 4.6, z0), -math.pi / 2, height=0.95)
+    instance("ArmChair_01", (-5.7, 4.6, z0), math.pi / 2, height=0.95)
+    instance("gothic_coffee_table", (fx, 4.9, z0), 0.0, height=0.45)
+    instance("wooden_bookshelf_worn", (-8.05, BACK - T - 0.25, z0), math.pi, height=2.1)
+    instance("wooden_bookshelf_worn", (-3.95, BACK - T - 0.25, z0), math.pi, height=2.1)
+    instance("potted_plant_01", (-3.4, 3.0, z0), 0.4, height=1.3)
+    light("living", (-6.0, 6.0, z1 - 0.7), 140)
+
+    # Front sitting room (the wing).
+    instance("ArmChair_01", (1.4, 2.8, z0), -2.4, height=0.95)
+    instance("ArmChair_01", (3.6, 2.8, z0), 2.4, height=0.95)
+    instance("gothic_coffee_table", (2.5, 3.6, z0), 0.0, height=0.45)
+    instance("potted_plant_02", (5.1, 0.9, z0), 0.0, height=1.1)
+    instance("wooden_bookshelf_worn", (6.85, 4.4, z0), -math.pi / 2, height=2.1)
+    light("sitting", (2.5, 3.2, z1 - 0.7), 110)
+
+    # Dining by the French doors.
+    instance("WoodenTable_01", (0.9, 8.6, z0), math.pi / 2, height=0.76)
+    for k, (x, y, r) in enumerate(((0.3, 7.75, 0.0), (1.5, 7.75, 0.0), (0.3, 9.45, math.pi), (1.5, 9.45, math.pi))):
+        instance("dining_chair_02", (x, y, z0), r, height=0.95)
+    ins.append(instance("Chandelier_02", (0.9, 8.6, z1 - 1.0), 0.0, height=0.9))
+    instance("potted_plant_01", (-2.2, BACK - T - 0.4, z0), 0.0, height=1.4)
+    light("dining", (0.9, 8.6, z1 - 1.3), 120)
+
+    # Kitchen: painted cabinets along the back and right walls, a stone-topped island.
+    k = parts.Mesh()
+    k.box((3.1, BACK - T - 0.62, z0), (MX1 - T, BACK - T, z0 + 0.88), "cabinet", 0.3)
+    k.box((MX1 - T - 0.62, 6.5, z0), (MX1 - T, BACK - T - 0.62, z0 + 0.88), "cabinet", 0.6)
+    k.box((3.08, BACK - T - 0.65, z0 + 0.88), (MX1 - T, BACK - T, z0 + 0.92), "counter", 0.3)
+    k.box((MX1 - T - 0.65, 6.5, z0 + 0.88), (MX1 - T, BACK - T - 0.65, z0 + 0.92), "counter", 0.6)
+    k.box((4.3, 7.9, z0), (5.9, 8.75, z0 + 0.88), "cabinet", 0.8)
+    k.box((4.22, 7.82, z0 + 0.88), (5.98, 8.83, z0 + 0.93), "counter", 0.8)
+    for x in (3.1 + i * 0.6 for i in range(int((MX1 - T - 3.1) / 0.6))):
+        k.box((x + 0.01, BACK - T - 0.64, z0 + 0.1), (x + 0.59, BACK - T - 0.62, z0 + 0.82), "cabinet", 0.45)
+    k.box((3.1, BACK - T - 0.35, z0 + 1.55), (4.4, BACK - T, z0 + 2.3), "cabinet", 0.2)
+    k.box((6.2, BACK - T - 0.35, z0 + 1.55), (MX1 - T, BACK - T, z0 + 2.3), "cabinet", 0.25)
+    k.build("kitchen", bevel=0.006)
+    pull = parts.Mesh()
+    for x in (3.1 + i * 0.6 + 0.3 for i in range(int((MX1 - T - 3.1) / 0.6))):
+        pull.box((x - 0.06, BACK - T - 0.66, z0 + 0.72), (x + 0.06, BACK - T - 0.64, z0 + 0.74), "brass", 0.5)
+    pull.build("pulls")
+    light("kitchen", (5.1, 8.6, z1 - 0.7), 120)
+    instance("planter_pot_clay", (5.8, BACK - T - 0.35, z0 + 0.92), 0.0, height=0.3)
+    return ins
+
+
+def build_terrace():
+    """Flagstone terrace off the French doors, a low brick seat wall, a fire pit and a table."""
+    x0, x1, y0, y1 = TERRACE
+    ter = parts.flagstone_walk(y1 - y0, x1 - x0, stone=0.65, seed=4, name="terrace")
+    place(ter, ((x0 + x1) / 2, y1, 0.0))
+    seat = parts.Mesh()
+    for a, b in ((x0, -0.6), (1.4, x1)):
+        seat.box((a, y1, 0.0), (b, y1 + 0.36, 0.48), "brick", 0.4)
+    seat.box((x0 - 0.36, y0 + 1.6, 0.0), (x0, y1 + 0.36, 0.48), "brick", 0.6)
+    seat.build("seat_wall", bevel=0.004)
+    cap = parts.Mesh()
+    for a, b in ((x0 - 0.36, -0.6), (1.4, x1)):
+        cap.box((a - 0.03, y1 - 0.03, 0.48), (b + 0.03, y1 + 0.39, 0.54), "stone", 0.5)
+    cap.box((x0 - 0.39, y0 + 1.57, 0.48), (x0 + 0.03, y1, 0.54), "stone", 0.7)
+    cap.build("seat_coping", bevel=0.008)
+    # Steps down from the French doors.
+    st = parts.Mesh()
+    st.box((-0.9, BACK, 0.0), (1.5, BACK + 0.35, 0.22), "stone", 0.3)
+    st.build("back_step", bevel=0.01)
+    instance("outdoor_table_chair_set_01", (2.6, 14.4, 0.04), 0.5)
+    instance("stone_fire_pit", (-2.0, 15.0, 0.03), 0.0, height=0.45)
+    flame = parts.Mesh()
+    for i in range(5):
+        a = i / 5 * math.tau
+        flame.box((-2.0 + 0.12 * math.cos(a) - 0.04, 15.0 + 0.12 * math.sin(a) - 0.04, 0.3),
+                  (-2.0 + 0.12 * math.cos(a) + 0.04, 15.0 + 0.12 * math.sin(a) + 0.04, 0.36), "glow", i / 5)
+    flame.build("fire_pit_embers")
+    light("fire_pit", (-2.0, 15.0, 0.6), 80, (1.0, 0.5, 0.18), 0.3)
+    for x in (-1.4, 2.0):
+        instance("planter_pot_clay", (x, BACK + 0.55, 0.04), 0.3 * x, height=0.6)
+        instance("fern_02", (x, BACK + 0.55, 0.5), x, height=0.6)
+    for i, (x, y) in enumerate(((x0 + 0.5, y1 - 0.6), (x1 - 0.5, y1 - 0.6))):
+        place(parts.boxwood((0.8, 0.8, 0.75), seed=40 + i, name=f"bx_terrace{i}"), (x, y, 0.04))
+    place(parts.gas_lantern("post", name="lantern_back"), (x1 - 0.4, y0 + 0.6, 0.04))
+    # A low hedge closes the back of the lot.
+    h = parts.boxwood((40.5, 1.2, 2.0), shape="hedge", cards=30000, seed=7, name="hedge_back")
+    place(h, (-0.75, 36.0, 0.0))
+    photo.NO_GRASS.append([(x0 - 0.45, y0 - 0.4), (x1 + 0.1, y0 - 0.4), (x1 + 0.1, y1 + 0.45), (x0 - 0.45, y1 + 0.45)])
+
+
+def build_front_grounds():
+    """The bits of build_facade that are not the house: boxwood, the post lantern, the yard oak."""
+    for i, (x, y, sz) in enumerate(((VX0 - 0.7, VY - 0.9, 0.85), (VX1 + 0.4, VY - 0.9, 0.75), (-6.0, 1.2, 0.95),
+                                    (WX1 - 0.5, -0.9, 0.85), (WX0 + 0.6, -0.9, 0.8))):
+        place(parts.boxwood((sz, sz, sz * 0.9), seed=i, name=f"box{i}"), (x, y, 0.0))
+    place(parts.gas_lantern("post", name="lantern"), (-0.2, -6.6, 0.0))
+    place(parts.live_oak(8.5, 15.0, seed=4, name="oak"), (-15.5, -5.0, 0.0))
+    place(parts.leaf_litter((9.0, 9.0), 2500, seed=1, name="litter"), (-14.0, -4.0, 0.0))
+
+
+def neighbours():
+    """The houses next door: the plain test facade (rooms are dim boxes) built once into a hidden
+    collection and instanced, mirrored and set back a little, on the lots either side."""
+    scene = bpy.context.scene
+    col = bpy.data.collections.new("neighbour_house")
+    scene.collection.children.link(col)
+    layer = bpy.context.view_layer.layer_collection
+    bpy.context.view_layer.active_layer_collection = layer.children[col.name]
+    pv.build_facade()
+    bpy.context.view_layer.active_layer_collection = layer
+    drop = set()
+    for obj in col.objects:
+        if obj.parent is None and obj.name.split(".")[0] in ("oak", "litter", "lantern", "walk"):
+            drop |= {obj, *obj.children_recursive}
+    for o in drop:
+        bpy.data.objects.remove(o, do_unlink=True)
+    scene.collection.children.unlink(col)
+    for loc, mirror in (((31.0, 1.5, 0.0), True), ((-31.5, 2.5, 0.0), False)):
+        inst = bpy.data.objects.new("neighbour", None)
+        inst.instance_type = "COLLECTION"
+        inst.instance_collection = col
+        inst.location = loc
+        inst.scale = (-1.0 if mirror else 1.0, 1.0, 1.0)
+        scene.collection.objects.link(inst)
+
+
+def far_trees():
+    """A deep ring of live oaks (three built ones, instanced) so no bare horizon shows from the high
+    stops and the neighbourhood reads as old Highland Park."""
+    scene = bpy.context.scene
+    layer = bpy.context.view_layer.layer_collection
+    variants = []
+    for k in range(3):
+        col = bpy.data.collections.new(f"far_oak_{k}")
+        scene.collection.children.link(col)
+        bpy.context.view_layer.active_layer_collection = layer.children[col.name]
+        parts.live_oak(11.0, 17.0, seed=60 + k, leaf_cards=10000, name=f"far_oak_{k}")
+        bpy.context.view_layer.active_layer_collection = layer
+        scene.collection.children.unlink(col)
+        variants.append(col)
+    rnd = random.Random(12)
+    for i in range(150):
+        a = rnd.uniform(0, math.tau)
+        r = rnd.uniform(42, 140)
+        x, y = math.cos(a) * r, 8 + math.sin(a) * r
+        if -27 < y < -12:   # keep the street clear
+            continue
+        inst = bpy.data.objects.new("far_oak", None)
+        inst.instance_type = "COLLECTION"
+        inst.instance_collection = rnd.choice(variants)
+        inst.location = (x, y, -0.2)
+        inst.rotation_euler = (0, 0, rnd.uniform(0, math.tau))
+        inst.scale = (rnd.uniform(0.9, 1.35),) * 3
+        scene.collection.objects.link(inst)
+
+
+def build_materials():
+    photo.build_materials()
+    # Far ground reads as distant lawn and shade, not the tan of a grass texture seen edge-on.
+    pv.plain("far_lawn", (0.05, 0.07, 0.025), 0.95, bump=0.2)
+    pv.textured("plaster", "white_stucco", 1.5, (0.96, 0.91, 0.82), vary=0.03, normal=0.25, grime_amount=0.3,
+                foot=False)
+    pv.plain("soot", (0.02, 0.018, 0.016), 0.95)
+    pv.plain("cabinet", (0.12, 0.17, 0.13), 0.45, vary=0.04)
+    pv.plain("brass", (0.75, 0.55, 0.25), 0.3, metallic=1.0)
+    pv.plain("rug", (0.32, 0.07, 0.05), 1.0, vary=0.2, sheen=0.6, bump=0.3)
+    pv.plain("rug2", (0.13, 0.16, 0.2), 1.0, vary=0.2, sheen=0.6, bump=0.3)
+    # The oak floor and the counter use textures from the main tour's set.
+    tex = pv.TEX
+    pv.TEX = parts.ASSETS / "textures"
+    try:
+        pv.textured("floor", "oak_wood_planks", 2.0, (0.75, 0.58, 0.42), vary=0.1, normal=0.6, foot=False,
+                    grime_amount=0.3)
+        pv.textured("counter", "marble_01", 1.0, (0.95, 0.94, 0.9), normal=0.3, foot=False, grime_amount=0.1)
+    finally:
+        pv.TEX = tex
+    pv.plain("glow", (1.0, 0.5, 0.2), 0.5, emission=(1.0, 0.42, 0.12), strength=8.0)
+
+
+# ------------------------------------------------------------------- cutaway
+
+def fade_copy(mat, cache):
+    """A copy of mat whose surface mixes to transparent by a keyed Fade value (1 = solid)."""
+    if mat is None:
+        return None, None
+    if mat.name in cache:
+        return cache[mat.name]
+    copy = mat.copy()
+    copy.name = f"{mat.name}_cut"
+    tree = copy.node_tree
+    out = next(n for n in tree.nodes if n.type == "OUTPUT_MATERIAL")
+    src = out.inputs["Surface"].links[0].from_socket
+    mix = tree.nodes.new("ShaderNodeMixShader")
+    clear = tree.nodes.new("ShaderNodeBsdfTransparent")
+    value = tree.nodes.new("ShaderNodeValue")
+    value.name = "Fade"
+    value.outputs[0].default_value = 1.0
+    tree.links.new(value.outputs[0], mix.inputs[0])
+    tree.links.new(clear.outputs[0], mix.inputs[1])
+    tree.links.new(src, mix.inputs[2])
+    tree.links.new(mix.outputs[0], out.inputs["Surface"])
+    cache[mat.name] = (copy, value)
+    return copy, value
+
+
+def make_cutaway(roots):
+    cut = bpy.data.objects.new("Cutaway", None)
+    bpy.context.scene.collection.objects.link(cut)
+    for obj in roots:
+        world = obj.matrix_world.copy()
+        obj.parent = cut
+        obj.matrix_world = world
+    cache, values = {}, []
+    for obj in cut.children_recursive:
+        if obj.type != "MESH":
+            continue
+        for slot_ in obj.material_slots:
+            copy, value = fade_copy(slot_.material, cache)
+            if copy is not None:
+                slot_.link = "OBJECT"
+                slot_.material = copy
+    values = [v for _, v in cache.values()]
+    return cut, values
+
+
+# -------------------------------------------------------------------- camera
+
+def catmull_rom_centripetal(points, t):
+    """Same curve as three.js CatmullRomCurve3(points, false, 'centripetal').getPoint(t)."""
+    count = len(points)
+    p = (count - 1) * t
+    index = math.floor(p)
+    weight = p - index
+    if weight == 0 and index == count - 1:
+        index = count - 2
+        weight = 1
+    p1, p2 = points[index], points[index + 1]
+    p0 = points[index - 1] if index > 0 else 2 * points[0] - points[1]
+    p3 = points[index + 2] if index + 2 < count else 2 * points[count - 1] - points[count - 2]
+    dt0 = (p0 - p1).length_squared ** 0.25
+    dt1 = (p1 - p2).length_squared ** 0.25
+    dt2 = (p2 - p3).length_squared ** 0.25
+    if dt1 < 1e-4:
+        dt1 = 1.0
+    if dt0 < 1e-4:
+        dt0 = dt1
+    if dt2 < 1e-4:
+        dt2 = dt1
+    result = Vector()
+    for axis in range(3):
+        x0, x1, x2, x3 = p0[axis], p1[axis], p2[axis], p3[axis]
+        t1 = ((x1 - x0) / dt0 - (x2 - x0) / (dt0 + dt1) + (x2 - x1) / dt1) * dt1
+        t2 = ((x2 - x1) / dt1 - (x3 - x1) / (dt1 + dt2) + (x3 - x2) / dt2) * dt1
+        c2 = -3 * x1 + 3 * x2 - 2 * t1 - t2
+        c3 = 2 * x1 - 2 * x2 + t1 + t2
+        w = weight
+        result[axis] = x1 + t1 * w + c2 * w * w + c3 * w * w * w
+    return result
+
+
+def build_camera(scene, cut, fade_values, variant):
+    data = bpy.data.cameras.new("Camera")
+    data.angle = math.radians(variant["angle"])
+    data.shift_x, data.shift_y = variant["shift"]
+    scene.render.resolution_x, scene.render.resolution_y = variant["size"]
+    data.clip_start = 0.1
+    data.clip_end = 1000
+    camera = bpy.data.objects.new("Camera", data)
+    scene.collection.objects.link(camera)
+    scene.camera = camera
+    target = bpy.data.objects.new("Target", None)
+    scene.collection.objects.link(target)
+    track = camera.constraints.new("TRACK_TO")
+    track.target = target
+    track.track_axis = "TRACK_NEGATIVE_Z"
+    track.up_axis = "UP_Y"
+    positions = [Vector(p) for p, _ in STOPS]
+    targets = [Vector(t) for _, t in STOPS]
+    lifted = [o for o in cut.children_recursive]
+    for frame in range(FRAME_COUNT):
+        u = frame / (FRAME_COUNT - 1)
+        camera.location = catmull_rom_centripetal(positions, u)
+        target.location = catmull_rom_centripetal(targets, u)
+        camera.keyframe_insert("location", frame=frame)
+        target.keyframe_insert("location", frame=frame)
+        offset = frame / FRAMES_PER_SWOOP - CUTAWAY_STOP
+        if offset <= 0:
+            t = min(1.0, max(0.0, 1 + offset * 1.6))
+        else:
+            # On the way out the camera drops past the back slope, so the roof stays up until it
+            # is clear of the eave (about 0.45 of the swoop) and settles before the terrace stop.
+            t = min(1.0, max(0.0, 1 - (offset - 0.45) / 0.45))
+        lift = t * t * (3 - 2 * t)
+        opacity = min(1.0, max(0.0, 1 - lift / 0.6))
+        cut.location = (0, 0, lift * 14)
+        cut.keyframe_insert("location", frame=frame)
+        for value in fade_values:
+            value.outputs[0].default_value = opacity
+            value.outputs[0].keyframe_insert("default_value", frame=frame)
+        for obj in lifted:
+            obj.hide_render = opacity <= 0
+            obj.keyframe_insert("hide_render", frame=frame)
+    for obj in (camera, target, cut):
+        action = obj.animation_data.action
+        for curve in getattr(action, "fcurves", []):
+            for key in curve.keyframe_points:
+                key.interpolation = "LINEAR"
+
+
+def stop_ground_points():
+    """Where each stop's camera looks along the ground: the grass is densest there."""
+    pts = []
+    for (cx, cy, cz), (tx, ty, tz) in STOPS:
+        pts.append(((cx * 2 + tx) / 3, (cy * 2 + ty) / 3))
+    return pts
+
+
+# ----------------------------------------------------------------------- main
+
+def main():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    arg = lambda key, default: argv[argv.index(key) + 1] if key in argv else default  # noqa: E731
+    name = arg("--variant", "wide")
+    variant = VARIANTS[name]
+    scene = photo.reset(variant["size"], int(arg("--samples", 32)), int(arg("--percent", 100)),
+                        gpu="--cpu" not in argv)
+    # Persistent data saves nothing here (the BVH is rebuilt each frame because the cutaway moves)
+    # and costs a few GB, so it stays off.
+    scene.render.use_persistent_data = False
+    # Grass blades as flat ribbons facing the camera: far cheaper than round 3D curves.
+    scene.cycles_curves.shape = "RIBBONS"
+    c = scene.cycles
+    c.max_bounces, c.diffuse_bounces, c.glossy_bounces = 6, 3, 2
+    c.transmission_bounces, c.transparent_max_bounces = 6, 24
+    c.adaptive_threshold = float(arg("--threshold", 0.025))
+    prefs = bpy.context.preferences.addons["cycles"].preferences
+    if hasattr(prefs, "metalrt") and "--metalrt" in argv:
+        prefs.metalrt = "ON"
+    scene.frame_start, scene.frame_end = 0, FRAME_COUNT - 1
+    scene.render.use_overwrite = False
+    scene.render.use_placeholder = True
+    build_materials()
+    photo.sky(scene, arg("--sky", "golden"))
+    photo.compositor(scene)
+
+    photo.LAWN_Y1 = 34.0
+    photo.DRIVE_END = 14.0
+    photo.HEDGE_SPAN = (-8.5, 36.0)
+    photo.OAKS = [((-17.5, -12.8), 11.0, 19.0, 7), ((27.0, -12.8), 10.0, 17.0, 8), ((-21.0, 9.0), 12.5, 18.0, 11),
+                  ((-11.0, 27.0), 13.5, 20.0, 13), ((22.0, 38.0), 13.0, 19.0, 14),
+                  ((-12.0, -30.0), 11.0, 18.0, 15), ((10.0, -31.0), 11.5, 18.0, 16)]
+
+    neighbours()
+    cut_roots = build_house()
+    cut_roots += build_interior()
+    build_front_grounds()
+    photo.build_hardscape()
+    photo.build_beds()
+    photo.build_planting()
+    build_terrace()
+    photo.build_trees()
+    photo.build_lawn(stop_ground_points(), strands=int(arg("--strands", 240000)))
+    far_trees()
+    cut, values = make_cutaway(cut_roots)
+    build_camera(scene, cut, values, variant)
+
+    out_dir = RENDER_DIR / name
+    out_dir.mkdir(parents=True, exist_ok=True)
+    finish = lambda path: photo.finish(path, vignette=0.18, grain=0.0)  # noqa: E731
+    if "--cam" in argv:  # look from anywhere: --cam x,y,z,tx,ty,tz (stills only)
+        v = [float(c) for c in arg("--cam", "").split(",")]
+        cam = scene.camera
+        cam.animation_data_clear()
+        bpy.data.objects["Target"].animation_data_clear()
+        cam.location = v[:3]
+        bpy.data.objects["Target"].location = v[3:]
+    if "--frames" in argv:  # a sub-range for timing tests: --frames 70-74
+        a, b = arg("--frames", "0-0").split("-")
+        scene.frame_start, scene.frame_end = int(a), int(b)
+    if "--still" in argv:
+        for frame in (int(f) for f in arg("--still", "0").split(",")):
+            scene.frame_set(frame)
+            path = out_dir / f"still_{frame:04d}.png"
+            pv.render(scene, path)
+            finish(path)
+    if "--render" in argv:
+        def on_write(scene_, *_):
+            finish(pathlib.Path(scene_.render.frame_path(frame=scene_.frame_current)))
+        bpy.app.handlers.render_write.append(on_write)
+        scene.render.filepath = str(out_dir / "frame_")
+        bpy.ops.render.render(animation=True)
+
+
+if __name__ == "__main__":
+    main()
