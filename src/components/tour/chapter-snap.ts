@@ -14,7 +14,9 @@ const WHEEL_QUIET_MS = 220
 const SWIPE_PX = 24
 const EPSILON = 2
 
-const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
+// A sine ease: a steeper one (cubic) spends its last few hundred milliseconds crawling over the
+// last frame or two, which reads as stutter because each rendered frame is a visible step.
+const easeInOut = (t: number) => (1 - Math.cos(Math.PI * t)) / 2
 
 export function attachChapterSnap(chapters: HTMLElement[]) {
   let gliding = false
