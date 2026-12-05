@@ -5,9 +5,12 @@ const isDynamicRoute = (file: string) => file.includes('[')
 const toUrlPath = (file: string) =>
   file.replace(/^\.\//, '').replace(/(^|\/)index\.astro$/, '$1').replace(/\.astro$/, '/')
 
+// Pages that are not in the sitemap: the not-found page and noindex previews.
+const UNLISTED = ['./404.astro', './preview-3d.astro']
+
 // robots.txt and Search Console point at this URL.
 const staticPages = Object.keys(import.meta.glob('./**/*.astro'))
-  .filter((file) => !isDynamicRoute(file) && file !== './404.astro')
+  .filter((file) => !isDynamicRoute(file) && !UNLISTED.includes(file))
   .map(toUrlPath)
 
 export const GET: APIRoute = async ({ site }) => {

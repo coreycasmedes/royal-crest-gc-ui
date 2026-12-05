@@ -24,3 +24,7 @@ dist-ssr
 
 # Astro generated types
 .astro
+
+# Downloaded Poly Haven assets and Blender output for the 3D tour
+.tour-assets
+__pycache__/

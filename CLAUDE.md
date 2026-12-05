@@ -120,6 +120,7 @@ src/
     projects/index.astro — All projects
     projects/[slug].astro — One page per project in src/content/projects
     privacy.astro       — Privacy policy, linked from the footer and the quote form
+    preview-3d.astro    — Full-screen scroll house tour mock played from Blender frames, text on panels over it (noindex, not in the sitemap)
     manifest.webmanifest.ts — Web app manifest (name from business.ts, Android icons)
     sitemap.xml.ts      — /sitemap.xml: the .astro pages plus written-up projects
   content/projects/     — One .md per project (schema in src/content.config.ts)
@@ -142,6 +143,8 @@ src/
     Footer.astro        — Logo, nav, services list, CTA
     service/ProjectCards.astro — Project card grid linking to project pages
     MobileActionBar.tsx — client:idle. Call / Get a Quote bar on phones
+    tour/TourFrames.tsx — client:idle. Draws the pre-rendered tour frame for the scroll position on a full-screen canvas
+    tour/chapter-snap.ts — One chapter per wheel turn, swipe or arrow key inside the tour (off under reduced motion)
     ui/
       ServiceCard.astro         — Service card with a responsive photo; whole card is a link
       VideoText.astro           — Video clipped to text by an SVG mask built at build time; no React
@@ -158,6 +161,7 @@ src/
     testimonials.ts     — Review excerpts, tagged by service
     structured-data.ts  — BUSINESS_ID, breadcrumb and Service JSON-LD
     layers.ts           — z-index scale (LAYER class strings)
+    house-tour.ts       — House tour chapter ids (camera stops live in scripts/tour/tudor/tour_scene.py)
     utils.ts            — cn() utility (clsx + tailwind-merge)
   assets/               — Photos, video, logos and fonts (see Images)
 ```
@@ -252,6 +256,20 @@ Media lives in `src/assets/` and is imported from components, so it is fingerpri
 - `fonts/` — `LibreBaskerville-400.woff2`, `LibreBaskerville-700.woff2`, `LibreFranklin-Variable.woff2` (latin subsets from Fontsource)
 
 Kept as originals and **not shipped** (nothing imports them, so they are not in `dist/`): `72959.webp` (uncropped portrait original of the hero image) and `drone_roof.mp4` (1280×720 original of the headline video). Do not import them.
+
+## House tour frames
+
+`/preview-3d/` plays a camera flight around a 1920s Tudor Revival house on a Highland Park street, rendered in Blender, one frame per scroll step. The pipeline lives in `scripts/tour/` (the Tudor house in `scripts/tour/tudor/`, whose README covers the parts and the photo look):
+
+1. `python3 scripts/tour/fetch_assets.py` and `python3 scripts/tour/tudor/fetch_tudor_assets.py` download the Poly Haven textures, models and sky HDRIs (CC0, no attribution needed) into `.tour-assets/` (git-ignored).
+2. `Blender -b --factory-startup --python scripts/tour/tudor/tour_scene.py -- --variant wide --still 0,108 --samples 16 --percent 50` builds the scene and test-renders frames; `--render --samples 24` renders all of them into `.tour-assets/render-tudor/` (Cycles, Metal GPU, resumable). Render both variants: `wide` (1600x900, landscape screens, about 90 s a frame on an M2) and `tall` (608x1080, portrait screens, about 50 s). The lens shift in VARIANTS keeps the house clear of the text panel. Peak memory is about 12 GB, so run one Blender at a time. On macOS below 13.3, Blender's bundled numpy fails to load. Run `pip install --target .tour-assets/pylib numpy==1.26.4` first; the scripts load that copy. `scripts/tour/build_scene.py` is the earlier placeholder house, kept for reference.
+3. `scripts/tour/encode_frames.sh` writes `src/assets/tour/frames/wide/` and `tall/` WebP files. TourFrames picks a set by screen shape.
+
+Inside the tour, any wheel turn, swipe or arrow key glides the page to the next chapter (`chapter-snap.ts`, from wheel, touch and key events, never scroll events) while the frames play the swoop. Past the last chapter the page scrolls normally; under reduced motion it scrolls normally throughout and the picture jumps between stops.
+
+The tour puts text over the picture, against the "no text over photos" rule: the owner's choice for this page. The text sits on a solid `bg-bg` panel, never directly on the image.
+
+The stops in `tour_scene.py` (STOPS) and the chapters in `src/lib/house-tour.ts` must stay the same length. Each swoop has its own frame count (SWOOP_FRAMES in `tour_scene.py`: 72 for the two that move the picture most, 36 for the rest, 253 frames in all), and `TOUR_STOP_FRAMES` in `house-tour.ts` must list the matching stop frames. If they disagree with the frame count, the page falls back to evenly spaced stops.
 
 ## Deployment
 
