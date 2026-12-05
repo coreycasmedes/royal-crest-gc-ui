@@ -13,4 +13,11 @@ export const TOUR_STOPS = [
   { id: 'quote' },
 ] as const
 
+/**
+ * The frame each stop rests on, one per chapter. The swoops with the most movement have more
+ * frames, so the gaps differ. Must match SWOOP_FRAMES in tour_scene.py; the last entry is the
+ * frame count minus one.
+ */
+export const TOUR_STOP_FRAMES = [0, 36, 108, 144, 216, 252] as const
+
 export type TourStopId = (typeof TOUR_STOPS)[number]['id']

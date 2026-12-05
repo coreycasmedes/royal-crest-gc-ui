@@ -1,11 +1,11 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
-import { TOUR_STOPS } from '@/lib/house-tour'
+import { TOUR_STOP_FRAMES, TOUR_STOPS } from '@/lib/house-tour'
 import { attachChapterSnap } from './chapter-snap'
 
 /*
  * Plays the house tour rendered in Blender (scripts/tour/tudor/tour_scene.py) as you scroll, full
  * screen. Wide frames are for landscape screens, tall frames for portrait ones. Frames are
- * numbered along the camera path, with a stop every FRAMES_PER_SWOOP frames. Each scroll
+ * numbered along the camera path; TOUR_STOP_FRAMES says where each stop falls. Each scroll
  * gesture glides to the next chapter (chapter-snap.ts), which plays the swoop between stops.
  */
 
@@ -18,7 +18,11 @@ const SETS = {
 type SetName = keyof typeof SETS
 const FRAME_COUNT = SETS.wide.length
 const LAST_STOP = TOUR_STOPS.length - 1
-const FRAMES_PER_SWOOP = (FRAME_COUNT - 1) / LAST_STOP
+// The stop frames from house-tour.ts, or evenly spaced stops if the frame set does not match them.
+const STOP_FRAMES: readonly number[] =
+  TOUR_STOP_FRAMES.length === TOUR_STOPS.length && TOUR_STOP_FRAMES[LAST_STOP] === FRAME_COUNT - 1
+    ? TOUR_STOP_FRAMES
+    : TOUR_STOPS.map((_, i) => Math.round((i * (FRAME_COUNT - 1)) / LAST_STOP))
 const LOADS_AT_ONCE = 6
 
 const reducedMotionQuery = '(prefers-reduced-motion: reduce)'
@@ -49,11 +53,15 @@ function readTourPosition(chapters: HTMLElement[]) {
 }
 
 // The camera moves evenly along its path; the chapter glide supplies the ease in and out.
-const frameAt = (position: number) => Math.min(position, LAST_STOP) * FRAMES_PER_SWOOP
+const frameAt = (position: number) => {
+  const p = Math.min(Math.max(position, 0), LAST_STOP)
+  const i = Math.min(Math.floor(p), LAST_STOP - 1)
+  return STOP_FRAMES[i] + (p - i) * (STOP_FRAMES[i + 1] - STOP_FRAMES[i])
+}
 
 // Stops first, so every chapter has its picture early, then outward from where the reader is.
 function loadOrder(from: number) {
-  const stops = TOUR_STOPS.map((_, i) => Math.round(i * FRAMES_PER_SWOOP))
+  const stops = STOP_FRAMES
   const rest = Array.from({ length: FRAME_COUNT }, (_, i) => i)
     .filter((i) => !stops.includes(i))
     .sort((a, b) => Math.abs(a - from) - Math.abs(b - from))
@@ -88,7 +96,7 @@ export default function TourFrames() {
     let onScreen = true
 
     const targetFrame = () =>
-      reducedMotion ? Math.round(readTourPosition(chapters)) * FRAMES_PER_SWOOP : frameAt(readTourPosition(chapters))
+      reducedMotion ? frameAt(Math.round(readTourPosition(chapters))) : frameAt(readTourPosition(chapters))
 
     const loadNext = async (): Promise<void> => {
       const index = queue.shift()

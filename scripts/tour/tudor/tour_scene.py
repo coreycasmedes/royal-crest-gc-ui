@@ -3,7 +3,7 @@ furnished ground floor for the cutaway, a back terrace) on its Highland Park str
 from photo.py, keys the scroll camera and renders one frame per step.
 
 Run from the repo root, one Blender process at a time:
-  Blender -b --factory-startup --python scripts/tour/tudor/tour_scene.py -- --variant wide --still 0,36 --samples 16 --percent 50
+  Blender -b --factory-startup --python scripts/tour/tudor/tour_scene.py -- --variant wide --still 0,108 --samples 16 --percent 50
   Blender -b --factory-startup --python scripts/tour/tudor/tour_scene.py -- --variant wide --render
   Blender -b --factory-startup --python scripts/tour/tudor/tour_scene.py -- --variant tall --render
 Frames go to .tour-assets/render-tudor/<variant>/frame_NNNN.png; a stopped render picks up from
@@ -40,8 +40,20 @@ STOPS = [
     ((28.0, -2.5, 17.0), (-0.5, 6.0, 3.6)),
 ]
 CUTAWAY_STOP = 3
-FRAMES_PER_SWOOP = 36
-FRAME_COUNT = FRAMES_PER_SWOOP * (len(STOPS) - 1) + 1
+# Frames in each swoop between stops. The two that move the picture most (roofing to exterior,
+# interior to outdoor) get twice as many; a multiple of 36 keeps every old frame a new one.
+# The page reads the stop frames from TOUR_STOP_FRAMES in src/lib/house-tour.ts: keep them in step.
+SWOOP_FRAMES = (36, 72, 36, 72, 36)
+STOP_FRAMES = [sum(SWOOP_FRAMES[:i]) for i in range(len(STOPS))]
+FRAME_COUNT = STOP_FRAMES[-1] + 1
+
+
+def stop_position(frame):
+    """Where a frame sits along the tour, in stops: 3.5 is halfway from the fourth stop to the fifth."""
+    for i, n in enumerate(SWOOP_FRAMES):
+        if frame <= STOP_FRAMES[i] + n:
+            return i + (frame - STOP_FRAMES[i]) / n
+    return len(STOPS) - 1
 # Two frame sets for a full-screen page. The lens shift moves the house clear of the text panel:
 # to the right of the left-hand panel on desktop, above the bottom panel on phones.
 # angle is the field of view across the longer side.
@@ -576,12 +588,13 @@ def build_camera(scene, cut, fade_values, variant):
     targets = [Vector(t) for _, t in STOPS]
     lifted = [o for o in cut.children_recursive]
     for frame in range(FRAME_COUNT):
-        u = frame / (FRAME_COUNT - 1)
+        position = stop_position(frame)
+        u = position / (len(STOPS) - 1)
         camera.location = catmull_rom_centripetal(positions, u)
         target.location = catmull_rom_centripetal(targets, u)
         camera.keyframe_insert("location", frame=frame)
         target.keyframe_insert("location", frame=frame)
-        offset = frame / FRAMES_PER_SWOOP - CUTAWAY_STOP
+        offset = position - CUTAWAY_STOP
         if offset <= 0:
             t = min(1.0, max(0.0, 1 + offset * 1.6))
         else:
