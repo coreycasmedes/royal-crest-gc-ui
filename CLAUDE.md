@@ -131,7 +131,7 @@ src/
     global.css          — Tailwind entry, @font-face, @theme tokens, @layer utilities
   components/
     Seo.astro           — title, description, canonical, Open Graph, JSON-LD (from business.ts)
-    Header.tsx          — client:idle. Fixed nav, scroll-aware background (frosted see-through on the tour page), mobile overlay menu
+    Header.tsx          — client:idle. Fixed nav, scroll-aware background (transparent with light text over the tour picture), mobile overlay menu
     Hero.astro          — Video-masked headline (VideoText), CTAs, hero image
     Stats.astro         — Three-metric stats band
     Badges.astro        — Brand logos, each linking to the brand's site, in an endless marquee (one color, darken on hover; pauses on hover and focus, wraps and stands still under reduced motion)
