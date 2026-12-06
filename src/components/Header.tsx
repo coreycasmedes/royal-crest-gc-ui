@@ -13,7 +13,14 @@ const links = [
   { label: 'Contact',   id: 'contact'      },
 ];
 
-export default function Header({ quoteHref = section('contact') }: { quoteHref?: string }) {
+/**
+ * frosted: once scrolled, the bar is see-through porcelain with a blur rather than solid, so a
+ * full-screen picture behind it (the house tour) still shows through while the links stay legible.
+ */
+export default function Header({
+  quoteHref = section('contact'),
+  frosted = false,
+}: { quoteHref?: string; frosted?: boolean }) {
   const [scrolled, setScrolled] = useState(false);
   const [open, setOpen] = useState(false);
   const scrollMarkerRef = useRef<HTMLDivElement>(null);
@@ -55,9 +62,13 @@ export default function Header({ quoteHref = section('contact') }: { quoteHref?:
         className={`fixed top-0 left-0 right-0 ${LAYER.header} border-b transition-all duration-300 ${
           scrolled ? 'py-3 shadow-[0_1px_24px_rgba(0,0,0,0.07)]' : 'py-5'
         } ${
-          scrolled || open
+          open
             ? 'bg-bg border-surface'
-            : 'bg-transparent border-transparent'
+            : scrolled
+              ? frosted
+                ? 'bg-bg/70 backdrop-blur-md backdrop-saturate-150 border-text/10'
+                : 'bg-bg border-surface'
+              : 'bg-transparent border-transparent'
         }`}
       >
         <div className="max-w-[1260px] mx-auto px-6 lg:px-10 flex items-center">
