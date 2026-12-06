@@ -219,37 +219,75 @@ def glass():
 
 
 def slate():
-    """Each slate its own tone (blue-grey, green-grey, purple-grey), a fine cleft texture, a little
-    moss where slates overlap."""
+    """A graduated mix like the Vermont slate on Highland Park roofs: grey, green-grey and purple-grey
+    slates with a few weathered light ones, a cleft texture, dark shadow lines where courses overlap,
+    pale lichen spots thickening toward the eaves and moss in the crevices."""
     mat, tree, bsdf, out = shell("slate")
     pr = piece_rand(tree)
-    tone = ramp(tree, pr, [(0.0, (0.095, 0.105, 0.11)), (0.35, (0.11, 0.122, 0.112)), (0.6, (0.118, 0.112, 0.124)),
-                           (0.85, (0.13, 0.136, 0.132)), (1.0, (0.155, 0.15, 0.14))])
+    family = node(tree, "ShaderNodeValToRGB", (-300, -400))
+    family.color_ramp.interpolation = "CONSTANT"
+    stops = [(0.0, (0.098, 0.102, 0.104)), (0.25, (0.1, 0.11, 0.098)), (0.45, (0.11, 0.098, 0.106)),
+             (0.62, (0.104, 0.104, 0.1)), (0.8, (0.112, 0.114, 0.104)), (0.92, (0.09, 0.092, 0.096)),
+             (0.97, (0.14, 0.138, 0.128))]
+    els = family.color_ramp.elements
+    for i, (pos, colour) in enumerate(stops):
+        e = els[i] if i < len(els) else els.new(pos)
+        e.position = pos
+        e.color = (*colour, 1)
+    link(tree, pr, family.inputs[0])
+    # Brightness jitter from a second hash of piece_rand, so slates in one family still differ.
+    jitter = math_node(tree, "MULTIPLY_ADD", math_node(tree, "FRACT", math_node(tree, "MULTIPLY", pr, 17.3)), 0.1, 0.95)
+    tone = mix_rgb(tree, family.outputs[0], (1, 1, 1), 1.0, "MULTIPLY", (-100, -400))
+    jit = node(tree, "ShaderNodeCombineColor", (-100, -600))
+    for i in range(3):
+        link(tree, jitter, jit.inputs[i])
+    tone = mix_rgb(tree, tone, jit.outputs[0], 1.0, "MULTIPLY", (50, -450))
     diff = image(tree, "dark_rock", "diff", 0.35, "sRGB", (-600, 300))
     bw = node(tree, "ShaderNodeRGBToBW", (-300, 300))
     link(tree, diff.outputs["Color"], bw.inputs[0])
-    light = math_node(tree, "MULTIPLY_ADD", bw.outputs[0], 1.2, 0.45)
-    m = node(tree, "ShaderNodeMix", (0, 300), data_type="RGBA", blend_type="MULTIPLY")
-    m.inputs["Factor"].default_value = 1.0
-    link(tree, tone, m.inputs["A"])
+    light = math_node(tree, "MULTIPLY_ADD", bw.outputs[0], 1.3, 0.45)
     comb = node(tree, "ShaderNodeCombineColor", (-100, 100))
     for i in range(3):
         link(tree, light, comb.inputs[i])
-    link(tree, comb.outputs[0], m.inputs["B"])
-    colour = m.outputs["Result"]
+    colour = mix_rgb(tree, tone, comb.outputs[0], 1.0, "MULTIPLY", (200, 300))
+    # Shadow lines: occlusion under each overlapping course.
     ao = node(tree, "ShaderNodeAmbientOcclusion", (-400, 900), samples=8)
-    ao.inputs["Distance"].default_value = 0.05
+    ao.inputs["Distance"].default_value = 0.04
+    occl = math_node(tree, "SUBTRACT", 1.0, ao.outputs["AO"], clamp=True)
+    colour = mix_rgb(tree, colour, (0.02, 0.02, 0.02), math_node(tree, "MULTIPLY", occl, 0.5), location=(350, 700))
+    # Moss in the crevices, in patches.
     noise = node(tree, "ShaderNodeTexNoise", (-400, 1100))
     noise.inputs["Scale"].default_value = 2.5
-    mask = math_node(tree, "MULTIPLY", math_node(tree, "SUBTRACT", 1.0, ao.outputs["AO"]),
-                     math_node(tree, "MULTIPLY", math_node(tree, "SUBTRACT", noise.outputs["Fac"], 0.45), 3.0), clamp=True)
-    colour = mix_rgb(tree, colour, (0.1, 0.12, 0.04), mask, location=(400, 600))
+    moss = math_node(tree, "MULTIPLY", occl, math_node(tree, "MULTIPLY", math_node(tree, "SUBTRACT", noise.outputs["Fac"], 0.45), 3.0),
+                     clamp=True)
+    colour = mix_rgb(tree, colour, (0.07, 0.09, 0.03), moss, location=(450, 800))
+    # Lichen: small pale rosettes, clustered in patches and denser low on the slope.
+    geo = node(tree, "ShaderNodeNewGeometry", (-900, 1300))
+    vor = node(tree, "ShaderNodeTexVoronoi", (-600, 1300))
+    vor.inputs["Scale"].default_value = 3.5
+    link(tree, geo.outputs["Position"], vor.inputs["Vector"])
+    spots = math_node(tree, "LESS_THAN", vor.outputs["Distance"], 0.2)
+    patch = node(tree, "ShaderNodeTexNoise", (-600, 1500))
+    patch.inputs["Scale"].default_value = 0.9
+    link(tree, geo.outputs["Position"], patch.inputs["Vector"])
+    sep = node(tree, "ShaderNodeSeparateXYZ", (-600, 1700))
+    link(tree, geo.outputs["Position"], sep.inputs[0])
+    low = math_node(tree, "SUBTRACT", 1.0, math_node(tree, "DIVIDE", math_node(tree, "SUBTRACT", sep.outputs["Z"], 3.6), 5.0),
+                    clamp=True)
+    where = math_node(tree, "MULTIPLY", math_node(tree, "MULTIPLY", math_node(tree, "SUBTRACT", patch.outputs["Fac"], 0.5), 4.0,
+                                                  clamp=True), math_node(tree, "MULTIPLY_ADD", low, 0.7, 0.3))
+    soft = node(tree, "ShaderNodeTexNoise", (-600, 1900))
+    soft.inputs["Scale"].default_value = 30.0
+    link(tree, geo.outputs["Position"], soft.inputs["Vector"])
+    lichen = math_node(tree, "MULTIPLY", math_node(tree, "MULTIPLY", spots, where), soft.outputs["Fac"], clamp=True)
+    colour = mix_rgb(tree, colour, (0.22, 0.23, 0.18), math_node(tree, "MULTIPLY", lichen, 0.7), location=(600, 900))
     link(tree, colour, bsdf.inputs["Base Color"])
-    link(tree, math_node(tree, "MULTIPLY_ADD", pr, 0.14, 0.76), bsdf.inputs["Roughness"])
-    bsdf.inputs["Specular IOR Level"].default_value = 0.3
+    rough = math_node(tree, "MULTIPLY_ADD", math_node(tree, "FRACT", math_node(tree, "MULTIPLY", pr, 7.1)), 0.14, 0.74)
+    link(tree, math_node(tree, "MAXIMUM", rough, lichen), bsdf.inputs["Roughness"])
+    bsdf.inputs["Specular IOR Level"].default_value = 0.35
     nor = image(tree, "dark_rock", "nor", 0.35, location=(-600, -300))
     nmap = node(tree, "ShaderNodeNormalMap", (300, -300))
-    nmap.inputs["Strength"].default_value = 0.3
+    nmap.inputs["Strength"].default_value = 0.45
     link(tree, nor.outputs["Color"], nmap.inputs["Color"])
     link(tree, nmap.outputs[0], bsdf.inputs["Normal"])
     return mat

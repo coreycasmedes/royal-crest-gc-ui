@@ -269,7 +269,7 @@ Inside the tour, any wheel turn, swipe or arrow key glides the page to the next 
 
 The tour puts text over the picture, against the "no text over photos" rule: the owner's choice for this page. The text sits on a solid `bg-bg` panel, never directly on the image.
 
-The stops in `tour_scene.py` (STOPS) and the chapters in `src/lib/house-tour.ts` must stay the same length. Each swoop has its own frame count (SWOOP_FRAMES in `tour_scene.py`: 72 for the two that move the picture most, 36 for the rest, 253 frames in all), and `TOUR_STOP_FRAMES` in `house-tour.ts` must list the matching stop frames. If they disagree with the frame count, the page falls back to evenly spaced stops.
+The stops in `tour_scene.py` (STOPS) and the chapters in `src/lib/house-tour.ts` must stay the same length. Each swoop has its own frame count (SWOOP_FRAMES in `tour_scene.py`: 72 for the two that move the picture most, 36 for the rest, 253 frames in all), and `TOUR_STOP_FRAMES` in `house-tour.ts` must list the matching stop frames. If they disagree with the frame count, the page falls back to evenly spaced stops. The camera eases into and out of each stop within the frames (`stop_position`), so `TourFrames` maps scroll to frame through the inverse of the glide's ease (`glideProgress` in `chapter-snap.ts`) and plays frames at an even rate; change one ease and check the other.
 
 ## Deployment
 

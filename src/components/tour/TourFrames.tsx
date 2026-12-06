@@ -1,6 +1,6 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { TOUR_STOP_FRAMES, TOUR_STOPS } from '@/lib/house-tour'
-import { attachChapterSnap } from './chapter-snap'
+import { attachChapterSnap, glideProgress } from './chapter-snap'
 
 /*
  * Plays the house tour rendered in Blender (scripts/tour/tudor/tour_scene.py) as you scroll, full
@@ -52,11 +52,13 @@ function readTourPosition(chapters: HTMLElement[]) {
   return middles.length - 1
 }
 
-// The camera moves evenly along its path; the chapter glide supplies the ease in and out.
+// The frames ease the camera in and out of each stop themselves (stop_position in tour_scene.py),
+// so the frame index follows the glide's time, not its distance: frames play at an even rate and
+// the slow end of a swoop is many small steps rather than one or two frames held and faded.
 const frameAt = (position: number) => {
   const p = Math.min(Math.max(position, 0), LAST_STOP)
   const i = Math.min(Math.floor(p), LAST_STOP - 1)
-  return STOP_FRAMES[i] + (p - i) * (STOP_FRAMES[i + 1] - STOP_FRAMES[i])
+  return STOP_FRAMES[i] + glideProgress(p - i) * (STOP_FRAMES[i + 1] - STOP_FRAMES[i])
 }
 
 // Stops first, so every chapter has its picture early, then outward from where the reader is.

@@ -48,11 +48,18 @@ STOP_FRAMES = [sum(SWOOP_FRAMES[:i]) for i in range(len(STOPS))]
 FRAME_COUNT = STOP_FRAMES[-1] + 1
 
 
+def ease_in_out(t):
+    """Cubic ease in and out, so the camera slows into each stop within the frames themselves."""
+    return 4 * t * t * t if t < 0.5 else 1 - (2 - 2 * t) ** 3 / 2
+
+
 def stop_position(frame):
-    """Where a frame sits along the tour, in stops: 3.5 is halfway from the fourth stop to the fifth."""
+    """Where a frame's camera sits along the tour, in stops: 3.5 is halfway from the fourth stop
+    to the fifth. Frames bunch up near each stop (the camera eases in and out), so the page can
+    play them at an even rate and the end of a swoop is many small steps, not a few big ones."""
     for i, n in enumerate(SWOOP_FRAMES):
         if frame <= STOP_FRAMES[i] + n:
-            return i + (frame - STOP_FRAMES[i]) / n
+            return i + ease_in_out((frame - STOP_FRAMES[i]) / n)
     return len(STOPS) - 1
 # Two frame sets for a full-screen page. The lens shift moves the house clear of the text panel:
 # to the right of the left-hand panel on desktop, above the bottom panel on phones.
@@ -132,6 +139,152 @@ def light(name, location, energy, colour=(1.0, 0.78, 0.52), size=0.4):
     bpy.context.collection.objects.link(obj)
     obj.location = location
     return obj
+
+
+def table_lamp(name, x, y, z, height=0.62, shade=0.19):
+    """A turned brass table lamp with a linen drum shade, lit: a warm bulb inside throws light up
+    and down through the open shade, and the linen glows."""
+    m = parts.Mesh()
+    m.box((x - 0.075, y - 0.075, z), (x + 0.075, y + 0.075, z + 0.03), "brass", 0.4)
+    m.box((x - 0.045, y - 0.045, z + 0.03), (x + 0.045, y + 0.045, z + 0.2), "brass", 0.6)
+    m.box((x - 0.018, y - 0.018, z + 0.2), (x + 0.018, y + 0.018, z + height * 0.72), "brass", 0.5)
+    m.build(f"{name}_base", bevel=0.012)
+    bpy.ops.mesh.primitive_cone_add(vertices=40, radius1=shade, radius2=shade * 0.72, depth=shade * 1.3,
+                                    end_fill_type="NOTHING", location=(x, y, z + height * 0.72 + shade * 0.25))
+    cone = bpy.context.active_object
+    cone.name = f"{name}_shade"
+    cone.data.materials.append(parts.slot("lampshade"))
+    bpy.ops.object.shade_smooth()
+    light(f"{name}_bulb", (x, y, z + height * 0.72 + shade * 0.2), 22, (1.0, 0.72, 0.42), 0.03)
+
+
+BOOK_CLOTH = {"book_red": (0.28, 0.05, 0.04), "book_green": (0.06, 0.13, 0.08), "book_navy": (0.05, 0.07, 0.14),
+              "book_tan": (0.45, 0.34, 0.22), "book_black": (0.03, 0.03, 0.03), "book_cream": (0.58, 0.52, 0.42)}
+
+
+def fill_shelves(name, x, y, rot, z0, seed, scale=1.018):
+    """Rows of cloth-bound books on the wooden_bookshelf_worn shelves (shelf heights measured from
+    the model), with the odd gap. rot is the bookshelf's, a multiple of 90 degrees."""
+    rnd = random.Random(seed)
+    m = parts.Mesh()
+    c, s_ = round(math.cos(rot)), round(math.sin(rot))
+    point = lambda u, v, w: (x + u * c - v * s_, y + u * s_ + v * c, z0 + w)  # noqa: E731
+    slots = list(BOOK_CLOTH)
+    for shelf, gap in ((0.11, 0.28), (0.39, 0.28), (0.67, 0.29), (0.96, 0.32), (1.28, 0.38), (1.66, 0.4)):
+        zb = shelf * scale
+        u = -0.62
+        while u < 0.6:
+            if rnd.random() < 0.07:
+                u += rnd.uniform(0.06, 0.18)
+                continue
+            t = rnd.uniform(0.022, 0.05)
+            h = min(gap * scale - 0.035, rnd.uniform(0.17, 0.3))
+            d = rnd.uniform(0.15, 0.22)
+            a = point(u, -d / 2, zb)
+            b = point(min(u + t, 0.62), d / 2, zb + h)
+            m.box(tuple(map(min, a, b)), tuple(map(max, a, b)), rnd.choice(slots), rnd.random())
+            u += t + 0.002
+    m.build(name, bevel=0.002)
+
+
+def rug_image(name, aspect, palette, seed, size=640):
+    """An oriental rug drawn with numpy: guard stripes and a main border with a running motif, a
+    lobed centre medallion, corner spandrels, a field of small rosettes, abrash bands, a worn middle
+    and knot grain. palette: field, border, ivory, accent, gold (sRGB)."""
+    import numpy as np
+    rng = np.random.default_rng(seed)
+    pal = {k: np.array(v, np.float32) ** 2.2 for k, v in palette.items()}
+    h = size
+    w = int(size * aspect)
+    y, x = np.mgrid[0:h, 0:w].astype(np.float32)
+    img = np.empty((h, w, 3), np.float32)
+    img[:] = pal["field"]
+    # Field rosettes on a grid, alternating colours.
+    g = h / 17.0
+    stagger = ((y // g) % 2) * g / 2
+    fx = ((x + stagger) % g) / g - 0.5
+    fy = (y % g) / g - 0.5
+    cell = ((x + stagger) // g + (y // g)) % 3
+    ros = np.abs(fx) + np.abs(fy)
+    img[(ros < 0.22) & (cell == 0)] = pal["border"]
+    img[(ros < 0.22) & (cell == 1)] = pal["accent"]
+    img[(ros < 0.22) & (cell == 2)] = pal["ivory"]
+    img[ros < 0.09] = pal["gold"]
+    # Medallion and spandrels, lobed diamonds.
+    cx, cy = (w - 1) / 2, (h - 1) / 2
+    ang = np.arctan2(y - cy, x - cx)
+    dia = np.abs(x - cx) / (w * 0.24) + np.abs(y - cy) / (h * 0.3) + 0.025 * np.cos(ang * 16)
+    for lim, key in ((1.0, "border"), (0.86, "ivory"), (0.62, "accent"), (0.4, "border"), (0.22, "gold")):
+        img[dia < lim] = pal[key]
+    for ccx, ccy in ((0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)):
+        dc = np.abs(x - ccx) / (w * 0.26) + np.abs(y - ccy) / (h * 0.24) + 0.04 * np.cos(np.arctan2(y - ccy, x - ccx) * 10)
+        img[dc < 1.0] = pal["border"]
+        img[dc < 0.8] = pal["ivory"]
+        img[dc < 0.55] = pal["accent"]
+    # Borders, measured from the nearest edge in rug heights.
+    d = np.minimum(np.minimum(x, w - 1 - x), np.minimum(y, h - 1 - y)) / h
+    t = (x + y) / h * 22.0
+    motif = (np.abs((t % 1.0) - 0.5) < 0.18) & (np.abs(d - 0.07) < 0.022)
+    for lo, hi, key in ((0.0, 0.012, "border"), (0.012, 0.024, "ivory"), (0.024, 0.036, "accent"),
+                        (0.036, 0.104, "border"), (0.104, 0.114, "ivory"), (0.114, 0.124, "accent")):
+        img[(d >= lo) & (d < hi)] = pal[key]
+    img[motif] = pal["gold"]
+    img[motif & (np.abs(d - 0.07) < 0.009)] = pal["accent"]
+    # Abrash (dye lots in bands), a worn middle, knot grain.
+    bands = 1 + 0.07 * np.interp(y / h, np.linspace(0, 1, 9), rng.uniform(-1, 1, 9))
+    img *= bands[..., None]
+    wear = np.exp(-(((x - cx) / w) ** 2 + ((y - cy) / h) ** 2) / 0.04)[..., None]
+    img = img * (1 - 0.2 * wear) + 0.2 * wear * np.array([0.32, 0.27, 0.22], np.float32)
+    # Soften the drawing (wool blurs every edge), mute the dyes, then knot grain at two scales.
+    for _ in range(2):
+        img = (img + np.roll(img, 1, 0) + np.roll(img, -1, 0) + np.roll(img, 1, 1) + np.roll(img, -1, 1)) / 5
+    lum = img @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    img = (img * 0.72 + lum[..., None] * 0.28) * 0.88
+    grain = rng.normal(1.0, 0.06, (h, w)).astype(np.float32)
+    coarse = np.repeat(np.repeat(rng.normal(1.0, 0.05, (h // 3 + 1, w // 3 + 1)), 3, 0), 3, 1)[:h, :w]
+    img *= (grain * coarse.astype(np.float32))[..., None]
+    image = bpy.data.images.new(name, w, h, alpha=False, float_buffer=True)
+    rgba = np.concatenate([np.clip(img, 0, 1), np.ones((h, w, 1), np.float32)], axis=2)
+    image.pixels.foreach_set(rgba[::-1].ravel())
+    image.pack()
+    return image
+
+
+def rug_material(slot_name, image):
+    mat, tree, bsdf, out = pv.shell(slot_name)
+    coords = pv.node(tree, "ShaderNodeTexCoord", (-900, 0))
+    tex = pv.node(tree, "ShaderNodeTexImage", (-600, 0))
+    tex.image = image
+    tex.interpolation = "Cubic"
+    pv.link(tree, coords.outputs["Generated"], tex.inputs[0])
+    pv.link(tree, tex.outputs["Color"], bsdf.inputs["Base Color"])
+    bsdf.inputs["Roughness"].default_value = 1.0
+    bsdf.inputs["Sheen Weight"].default_value = 0.7
+    bsdf.inputs["Sheen Roughness"].default_value = 0.4
+    noise = pv.node(tree, "ShaderNodeTexNoise", (300, -400))
+    noise.inputs["Scale"].default_value = 400
+    b = pv.node(tree, "ShaderNodeBump", (600, -400))
+    b.inputs["Strength"].default_value = 0.2
+    pv.link(tree, noise.outputs["Fac"], b.inputs["Height"])
+    pv.link(tree, b.outputs[0], bsdf.inputs["Normal"])
+    return mat
+
+
+def lampshade_material():
+    mat, tree, bsdf, out = pv.shell("lampshade")
+    bsdf.inputs["Base Color"].default_value = (0.86, 0.76, 0.58, 1)
+    bsdf.inputs["Roughness"].default_value = 0.9
+    bsdf.inputs["Emission Color"].default_value = (1.0, 0.74, 0.45, 1)
+    bsdf.inputs["Emission Strength"].default_value = 1.2
+    trans = pv.node(tree, "ShaderNodeBsdfTranslucent", (900, 250))
+    trans.inputs["Color"].default_value = (1.0, 0.82, 0.58, 1)
+    mix = pv.node(tree, "ShaderNodeMixShader", (1050, 100))
+    mix.inputs[0].default_value = 0.5
+    pv.link(tree, bsdf.outputs[0], mix.inputs[1])
+    pv.link(tree, trans.outputs[0], mix.inputs[2])
+    out.location = (1300, 0)
+    pv.link(tree, mix.outputs[0], out.inputs[0])
+    return mat
 
 
 # -------------------------------------------------------------------- house
@@ -283,6 +436,12 @@ def build_interior():
            "plaster")
     wall_y("part_b", 6.4, BACK - T, 2.94, 3.06, z0, z1, [(7.6, 9.2, z0, z0 + 2.3)], "plaster")
     wall_x("part_c", 3.0, MX1 - T, 6.34, 6.46, z0, z1, [(4.1, 5.5, z0, z0 + 2.3)], "plaster")
+    # The cut tops of the partitions read as a section, not as white card.
+    caps = parts.Mesh()
+    for (x0, y0, x1, y1) in ((-2.865, FRONT + T, -2.735, BACK - T), (2.935, 6.4, 3.065, BACK - T),
+                             (3.0, 6.335, MX1 - T, 6.465)):
+        caps.box((x0, y0, z1), (x1, y1, z1 + 0.006), "section", 0.5)
+    caps.build("wall_caps")
 
     # Fireplace on the chimney wall: a plaster breast, stone surround, sooty firebox, oak mantel.
     fx, fy = -6.9, FRONT + T + 0.015
@@ -306,11 +465,11 @@ def build_interior():
     light("fire", (fx, fy + 0.45, z0 + 0.3), 60, (1.0, 0.45, 0.15), 0.25)
 
     # Living room.
-    rug = parts.Mesh()
-    rug.box((-8.3, 3.6, z0), (-4.6, 7.4, z0 + 0.012), "rug", 0.5)
-    rug.box((-0.6, 7.2, z0), (2.4, 10.0, z0 + 0.012), "rug", 0.8)
-    rug.box((0.4, 1.0, z0), (4.6, 4.6, z0 + 0.012), "rug2", 0.5)
-    rug.build("rugs", bevel=0.004)
+    for slot_name, (x0, y0, x1, y1) in (("rug_living", (-8.3, 3.6, -4.6, 7.4)), ("rug_dining", (-0.6, 7.2, 2.4, 10.0)),
+                                        ("rug_sitting", (0.4, 1.0, 4.6, 4.6))):
+        rug = parts.Mesh()
+        rug.box((x0, y0, z0), (x1, y1, z0 + 0.012), slot_name, 0.5)
+        rug.build(slot_name, bevel=0.004)
     instance("Sofa_01", (fx, 6.4, z0), 0.0, height=0.85)
     instance("ArmChair_01", (-8.1, 4.6, z0), -math.pi / 2, height=0.95)
     instance("ArmChair_01", (-5.7, 4.6, z0), math.pi / 2, height=0.95)
@@ -355,6 +514,34 @@ def build_interior():
     pull.build("pulls")
     light("kitchen", (5.1, 8.6, z1 - 0.7), 120)
     instance("planter_pot_clay", (5.8, BACK - T - 0.35, z0 + 0.92), 0.0, height=0.3)
+
+    # Lived-in detail: lamps lit, mantel pieces, pictures, books, things on the counters.
+    for i, x in enumerate((-8.3, -5.5)):
+        instance("side_table_01", (x, 6.55, z0), 0.0, height=0.6)
+        table_lamp(f"lamp_living{i}", x, 6.55, z0 + 0.6)
+    instance("mantel_clock_01", (fx, fy + 0.62, z0 + 1.3), 0.0, height=0.28)
+    for x in (fx - 0.75, fx + 0.75):
+        instance("brass_candleholders", (x, fy + 0.62, z0 + 1.3), 0.0, height=0.3)
+    instance("ornate_mirror_01", (fx, fy + 0.53, z0 + 1.45), math.pi, height=0.95)
+    instance("wicker_basket_01", (fx + 1.0, fy + 0.85, z0), 0.3, height=0.4)
+    instance("book_encyclopedia_set_01", (fx - 0.2, 4.9, z0 + 0.45), 0.4, height=0.22)
+    instance("vintage_grandfather_clock_01", (-3.2, 6.4, z0), -math.pi / 2, height=2.1)
+    instance("Ottoman_01", (2.5, 1.85, z0), 0.0, height=0.42)
+    instance("side_table_01", (2.5, 4.35, z0), 0.0, height=0.6)
+    table_lamp("lamp_sitting", 2.5, 4.35, z0 + 0.6)
+    instance("ClassicConsole_01", (-2.45, 2.9, z0), math.pi / 2, height=0.8)
+    instance("ceramic_vase_02", (-2.45, 2.9, z0 + 0.8), 0.0, height=0.35)
+    instance("fancy_picture_frame_01", (-2.72, 2.9, z0 + 1.7), math.pi / 2, height=0.7)
+    instance("fancy_picture_frame_02", (-4.4, BACK - T - 0.02, z0 + 1.6), 0.0, height=0.6)
+    instance("hanging_picture_frame_02", (4.8, FRONT + T + 0.02, z0 + 1.6), math.pi, height=0.5)
+    for i, (bx, by, br) in enumerate(((-8.05, BACK - T - 0.25, math.pi), (-3.95, BACK - T - 0.25, math.pi),
+                                      (6.85, 4.4, -math.pi / 2))):
+        fill_shelves(f"books{i}", bx, by, br, z0, seed=i)
+    instance("antique_ceramic_vase_01", (0.9, 8.6, z0 + 0.76), 0.0, height=0.4)
+    instance("pot_enamel_01", (6.4, BACK - T - 0.35, z0 + 0.92), 0.0, height=0.18)
+    instance("wooden_bowl_01", (5.1, 8.3, z0 + 0.93), 0.0, height=0.12)
+    instance("brass_vase_01", (3.6, BACK - T - 0.3, z0 + 0.92), 0.0, height=0.3)
+    instance("potted_plant_04", (6.6, 4.9, z0), 0.0, height=0.7)
     return ins
 
 
@@ -468,18 +655,29 @@ def build_materials():
     photo.build_materials()
     # Far ground reads as distant lawn and shade, not the tan of a grass texture seen edge-on.
     pv.plain("far_lawn", (0.05, 0.07, 0.025), 0.95, bump=0.2)
-    pv.textured("plaster", "white_stucco", 1.5, (0.96, 0.91, 0.82), vary=0.03, normal=0.25, grime_amount=0.3,
+    pv.textured("plaster", "white_stucco", 1.5, (0.84, 0.78, 0.66), vary=0.03, normal=0.25, grime_amount=0.3,
                 foot=False)
+    pv.plain("section", (0.085, 0.072, 0.06), 0.9, bump=0.3)
+    for slot_name, colour in BOOK_CLOTH.items():
+        pv.plain(slot_name, colour, 0.7, vary=0.25)
+    lampshade_material()
+    rug_material("rug_living", rug_image("rug_living", 3.7 / 3.8, {
+        "field": (0.55, 0.12, 0.09), "border": (0.12, 0.14, 0.24), "ivory": (0.82, 0.74, 0.6),
+        "accent": (0.3, 0.42, 0.5), "gold": (0.78, 0.58, 0.28)}, seed=1))
+    rug_material("rug_dining", rug_image("rug_dining", 3.0 / 2.8, {
+        "field": (0.62, 0.2, 0.12), "border": (0.2, 0.16, 0.24), "ivory": (0.85, 0.78, 0.64),
+        "accent": (0.42, 0.48, 0.36), "gold": (0.8, 0.62, 0.32)}, seed=2))
+    rug_material("rug_sitting", rug_image("rug_sitting", 4.2 / 3.6, {
+        "field": (0.16, 0.2, 0.32), "border": (0.5, 0.12, 0.1), "ivory": (0.84, 0.77, 0.62),
+        "accent": (0.66, 0.45, 0.24), "gold": (0.8, 0.66, 0.4)}, seed=3))
     pv.plain("soot", (0.02, 0.018, 0.016), 0.95)
     pv.plain("cabinet", (0.12, 0.17, 0.13), 0.45, vary=0.04)
     pv.plain("brass", (0.75, 0.55, 0.25), 0.3, metallic=1.0)
-    pv.plain("rug", (0.32, 0.07, 0.05), 1.0, vary=0.2, sheen=0.6, bump=0.3)
-    pv.plain("rug2", (0.13, 0.16, 0.2), 1.0, vary=0.2, sheen=0.6, bump=0.3)
     # The oak floor and the counter use textures from the main tour's set.
     tex = pv.TEX
     pv.TEX = parts.ASSETS / "textures"
     try:
-        pv.textured("floor", "oak_wood_planks", 2.0, (0.75, 0.58, 0.42), vary=0.1, normal=0.6, foot=False,
+        pv.textured("floor", "oak_wood_planks", 2.0, (0.56, 0.46, 0.38), vary=0.1, normal=0.6, foot=False,
                     grime_amount=0.3)
         pv.textured("counter", "marble_01", 1.0, (0.95, 0.94, 0.9), normal=0.3, foot=False, grime_amount=0.1)
     finally:
@@ -638,6 +836,10 @@ def main():
     # Persistent data saves nothing here (the BVH is rebuilt each frame because the cutaway moves)
     # and costs a few GB, so it stays off.
     scene.render.use_persistent_data = False
+    # Textures capped at 2K on the GPU. Only the sky HDRIs are larger (4K), so this saves little
+    # (about 150 MB); a frame slowing from 2 to 30 minutes on a 16 GB Mac was other apps in swap.
+    scene.render.use_simplify = True
+    scene.cycles.texture_limit_render = arg("--texture-limit", "2048")
     # Grass blades as flat ribbons facing the camera: far cheaper than round 3D curves.
     scene.cycles_curves.shape = "RIBBONS"
     c = scene.cycles

@@ -18,6 +18,14 @@ const EPSILON = 2
 // last frame or two, which reads as stutter because each rendered frame is a visible step.
 const easeInOut = (t: number) => (1 - Math.cos(Math.PI * t)) / 2
 
+/**
+ * How far through a glide the page is (0 to 1 in time) when it has covered this fraction of the
+ * distance: the inverse of the glide's ease. The tour frames already ease the camera into each
+ * stop, so the frame player steps through them by this, at an even rate during a glide.
+ */
+export const glideProgress = (distance: number) =>
+  Math.acos(1 - 2 * Math.min(Math.max(distance, 0), 1)) / Math.PI
+
 export function attachChapterSnap(chapters: HTMLElement[]) {
   let gliding = false
   let raf = 0

@@ -50,6 +50,26 @@ MODELS = {
     "WoodenTable_01": "1k",
     "Chandelier_02": "1k",
     "island_tree_02": "1k",        # broad trees for the far background behind the oaks
+    # Furnishing for the interior cutaway.
+    "side_table_01": "1k",
+    "ClassicConsole_01": "1k",
+    "vintage_grandfather_clock_01": "1k",
+    "Ottoman_01": "1k",
+    "vintage_cabinet_01": "1k",     # dining sideboard
+    "fancy_picture_frame_01": "1k",
+    "fancy_picture_frame_02": "1k",
+    "hanging_picture_frame_02": "1k",
+    "ornate_mirror_01": "1k",
+    "mantel_clock_01": "1k",
+    "brass_candleholders": "1k",
+    "book_encyclopedia_set_01": "1k",
+    "antique_ceramic_vase_01": "1k",
+    "ceramic_vase_02": "1k",
+    "brass_vase_01": "1k",
+    "wicker_basket_01": "1k",
+    "wooden_bowl_01": "1k",
+    "pot_enamel_01": "1k",
+    "potted_plant_04": "1k",
 }
 
 
