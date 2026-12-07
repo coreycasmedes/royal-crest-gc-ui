@@ -1,0 +1,144 @@
+---
+import Base from '@/layouts/Base.astro'
+import Header from '@/components/Header'
+import Contact from '@/components/Contact.astro'
+import Footer from '@/components/Footer.astro'
+import MobileActionBar from '@/components/MobileActionBar'
+import TourFrames from '@/components/tour/TourFrames'
+import posterWide from '@/assets/tour/frames/wide/0000.webp?url'
+import posterTall from '@/assets/tour/frames/tall/0000.webp?url'
+import { IconPhone } from '@tabler/icons-react'
+import { BUSINESS, callLabel, telHref } from '@/lib/business'
+import { page } from '@/lib/links'
+import { SERVICES } from '@/lib/services'
+import { cn } from '@/lib/utils'
+import { TOUR_STOPS, type TourStopId } from '@/lib/house-tour'
+
+// Copy is taken from the home page's services section; nothing here is new.
+const copy: Record<Exclude<TourStopId, 'overview' | 'quote'>, { title: string; text: string; link: { href: string; label: string } }> = {
+  roofing: {
+    title: 'Roofing',
+    text: 'Premium protection built for Texas weather.',
+    link: { href: page(SERVICES.roofing.path), label: 'Learn More' },
+  },
+  exterior: {
+    title: 'Exterior',
+    text: 'Siding, painting, masonry, stucco and windows, built to last.',
+    link: { href: page(SERVICES.exterior.path), label: 'Learn More' },
+  },
+  interior: {
+    title: 'Interior Finishes',
+    text: 'Upgrades and repairs that raise the value of your home.',
+    link: { href: '#contact', label: 'Get a Quote' },
+  },
+  outdoor: {
+    title: 'Decks & Outdoor Living',
+    text: 'Custom decks, patios, and outdoor spaces built for how Texans actually live.',
+    link: { href: '#contact', label: 'Get a Quote' },
+  },
+}
+
+const primaryButton =
+  'inline-flex min-w-52 items-center justify-center gap-2 rounded-2xl px-6 py-3 text-[0.78rem] font-semibold tracking-[0.08em] uppercase bg-deep text-bg hover:bg-accent-ink transition-colors duration-300'
+const outlineButton =
+  'min-w-52 rounded-2xl text-center border border-text/20 text-text px-6 py-3 text-[0.78rem] font-semibold tracking-[0.08em] uppercase hover:border-text transition-colors duration-300'
+// Each chapter fills the screen; its text sits on a solid panel, left on desktop and at the bottom on phones.
+const chapterClass = 'flex min-h-svh items-end px-4 pb-24 lg:items-center lg:px-12 lg:pb-0'
+const panelClass = 'w-full max-w-md lg:max-w-[33rem] rounded-xl bg-bg p-7 shadow-xl shadow-deep/15 lg:p-10'
+const portrait = '(orientation: portrait)'
+const landscape = '(orientation: landscape)'
+---
+
+<Base
+  title={`3D Home Tour (Preview) | ${BUSINESS.name}`}
+  description={`A scroll-through tour of the work ${BUSINESS.name} does on a home, from the roof to the back patio.`}
+  noindex
+>
+  <Fragment slot="head">
+    <link rel="preload" as="image" type="image/webp" fetchpriority="high" href={posterWide} media={landscape} />
+    <link rel="preload" as="image" type="image/webp" fetchpriority="high" href={posterTall} media={portrait} />
+  </Fragment>
+
+  <Header client:idle overPicture="tour" />
+  <main>
+    <section id="tour" class="relative bg-bg">
+      {/* Pinned behind the chapters for the whole tour; the chapters scroll over it */}
+      <div class="sticky top-0 h-svh w-full overflow-hidden bg-surface/40">
+        {/* The first frame shows before the player loads, and stays if JavaScript is off */}
+        <picture>
+          <source media={portrait} srcset={posterTall} type="image/webp" />
+          <img
+            src={posterWide}
+            alt="A 1920s Tudor Revival home in red brick with a half-timbered gable, leaded windows and a slate roof, under live oaks"
+            width="1600"
+            height="900"
+            fetchpriority="high"
+            class="absolute inset-0 h-full w-full object-cover"
+          />
+        </picture>
+        <TourFrames client:idle />
+      </div>
+
+      <div class="relative -mt-[100svh]">
+        {TOUR_STOPS.map(({ id }) => {
+          if (id === 'overview') {
+            return (
+              <article data-tour-chapter class={cn(chapterClass, 'pb-6')}>
+                <div class={panelClass}>
+                  <h1
+                    class="font-heading font-bold leading-[1.08] tracking-tight text-text"
+                    style="font-size: clamp(2rem, 3.4vw, 3.3rem)"
+                  >
+                    Exterior and Interior Finishes on Historic and Modern Homes
+                  </h1>
+                  <div id="hero-actions" class="mt-7 flex flex-wrap gap-2">
+                    <a href={telHref} class={primaryButton}>
+                      <IconPhone aria-hidden="true" className="h-4 w-4" stroke={2} />
+                      {callLabel}
+                    </a>
+                    <a href="#contact" class={outlineButton}>Get a Quote</a>
+                  </div>
+                </div>
+              </article>
+            )
+          }
+          if (id === 'quote') {
+            return (
+              <article data-tour-chapter data-reveal class={chapterClass}>
+                <div class={cn(panelClass, 'reveal')}>
+                  <h2 class="font-heading font-bold leading-tight text-text" style="font-size: clamp(2.2rem, 4vw, 3.2rem)">
+                    Tell Us About Your Home
+                  </h2>
+                  <div class="mt-7 flex flex-wrap gap-2">
+                    <a href="#contact" class={primaryButton}>Get a Quote</a>
+                    <a href={telHref} class={outlineButton}>{callLabel}</a>
+                  </div>
+                </div>
+              </article>
+            )
+          }
+          const { title, text, link } = copy[id]
+          return (
+            <article data-tour-chapter data-reveal class={chapterClass}>
+              <div class={cn(panelClass, 'reveal')}>
+                <h2 class="font-heading font-bold leading-tight text-text" style="font-size: clamp(2.2rem, 4vw, 3.2rem)">
+                  {title}
+                </h2>
+                <p class="mt-4 text-[1.05rem] leading-relaxed text-text/70">{text}</p>
+                <a
+                  href={link.href}
+                  class="mt-6 inline-block text-[0.76rem] font-semibold tracking-[0.1em] uppercase pb-0.5 border-b border-text text-text hover:text-accent-ink hover:border-accent-ink transition-colors duration-200"
+                >
+                  {link.label} <span aria-hidden="true">→</span>
+                </a>
+              </div>
+            </article>
+          )
+        })}
+      </div>
+    </section>
+    <Contact />
+  </main>
+  <Footer />
+  <MobileActionBar client:idle />
+</Base>
