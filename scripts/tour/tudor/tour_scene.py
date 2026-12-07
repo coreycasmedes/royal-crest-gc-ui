@@ -595,6 +595,164 @@ def build_front_grounds():
     place(parts.leaf_litter((9.0, 9.0), 2500, seed=1, name="litter"), (-14.0, -4.0, 0.0))
 
 
+def build_clutter():
+    """What a lived-in house has outside: the AC condenser on its pad by the drive, the electric
+    meter, a hose reel and bib, a wall mailbox, a coir doormat and cast-iron foundation vents."""
+    # AC condenser: a louvered square box with a fan grille on top, on a concrete pad.
+    ax, ay, a = 8.12, 9.3, 0.37
+    ac = parts.Mesh()
+    ac.box((ax - 0.46, ay - 0.46, 0.0), (ax + 0.46, ay + 0.46, 0.08), "concrete", 0.4)
+    ac.box((ax - a + 0.02, ay - a + 0.02, 0.1), (ax + a - 0.02, ay + a - 0.02, 0.8), "condenser_fins", 0.2)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            ac.box((ax + sx * a - 0.03 * (sx > 0), ay + sy * a - 0.03 * (sy > 0), 0.08),
+                   (ax + sx * a + 0.03 * (sx < 0), ay + sy * a + 0.03 * (sy < 0), 0.84), "condenser", 0.1)
+    for k in range(22):
+        z = 0.14 + k * 0.03
+        ac.box((ax - a, ay - a, z), (ax + a, ay - a + 0.012, z + 0.012), "condenser", 0.3)
+        ac.box((ax - a, ay + a - 0.012, z), (ax + a, ay + a, z + 0.012), "condenser", 0.3)
+        ac.box((ax + a - 0.012, ay - a, z), (ax + a, ay + a, z + 0.012), "condenser", 0.3)
+    ac.box((ax - a, ay - a, 0.08), (ax + a, ay + a, 0.13), "condenser", 0.5)
+    ac.box((ax - a, ay - a, 0.8), (ax + a, ay + a, 0.84), "condenser", 0.5)
+    ac.cylinder((ax, ay, 0.84), 0.015, 0.3, "iron", 0.2, segments=24)
+    for k in range(5):
+        ac.cylinder((ax, ay, 0.855), 0.006, 0.06 + k * 0.055, "condenser_fins", 0.1, segments=24, cap=False)
+    ac.box((ax - 0.04, ay - 0.04, 0.855), (ax + 0.04, ay + 0.04, 0.875), "iron", 0.3)
+    # Refrigerant lines and the disconnect box on the wall behind it.
+    ac.box((MX1, ay - 0.25, 0.3), (MX1 + 0.04, ay - 0.21, 0.75), "iron", 0.6)
+    ac.box((MX1, ay - 0.25, 0.3), (ax - a, ay - 0.21, 0.34), "iron", 0.6)
+    ac.box((MX1, ay + 0.1, 0.85), (MX1 + 0.1, ay + 0.34, 1.15), "condenser", 0.7)
+    ac.build("ac_condenser", bevel=0.004)
+
+    # Electric meter on the drive side, near the front: a grey can with a glass dome.
+    mx, my = MX1, 3.4
+    met = parts.Mesh()
+    met.box((mx, my - 0.17, 1.15), (mx + 0.12, my + 0.17, 1.6), "condenser", 0.8)
+    met.cylinder((mx + 0.12, my, 1.4), 0.1, 0.09, "glass", 0.0, segments=20, axis="x")
+    met.box((mx, my - 0.03, 0.4), (mx + 0.05, my + 0.03, 1.15), "iron", 0.4)
+    met.build("electric_meter", bevel=0.006)
+
+    # Hose bib and reel on the same wall, toward the back.
+    instance("garden_hose_wall_mounted_01", (MX1 + 0.01, 6.0, 0.95), math.pi / 2)
+    bib = parts.Mesh()
+    bib.cylinder((MX1, 6.0, 0.45), 0.08, 0.018, "brass", 0.1, axis="x")
+    bib.build("hose_bib")
+
+    # Wall mailbox beside the vestibule, with a brass house number plate.
+    mb = parts.Mesh()
+    bx, by = -3.0, FRONT
+    mb.box((bx - 0.17, by - 0.1, 1.2), (bx + 0.17, by, 1.52), "mailbox", 0.2)
+    mb.box((bx - 0.185, by - 0.12, 1.5), (bx + 0.185, by + 0.0, 1.535), "mailbox", 0.4)
+    mb.box((bx - 0.11, by - 0.104, 1.3), (bx + 0.11, by - 0.098, 1.38), "brass", 0.2)
+    mb.build("mailbox", bevel=0.004)
+
+    # Coir doormat on the stone step at the front door.
+    mat = parts.Mesh()
+    cx = (VX0 + VX1) / 2
+    mat.box((cx - 0.42, VY - 0.37, BASE), (cx + 0.42, VY - 0.03, BASE + 0.016), "coir", 0.3)
+    mat.build("doormat", bevel=0.004)
+
+    # Cast-iron foundation vents in the plinth.
+    vents = parts.Mesh()
+    for x, y, along in ((-4.9, FRONT - 0.045, "x"), (-8.5, FRONT - 0.045, "x"), (1.2, -0.045, "x"),
+                        (4.8, -0.045, "x"), (MX1 + 0.045, 4.6, "y"), (MX1 + 0.045, 7.4, "y"),
+                        (-6.6, BACK + 0.045, "x"), (4.0, BACK + 0.045, "x")):
+        for k in range(5):
+            z = 0.12 + k * 0.03
+            if along == "x":
+                vents.box((x - 0.2, y - 0.012, z), (x + 0.2, y + 0.012, z + 0.014), "iron", 0.2)
+            else:
+                vents.box((x - 0.012, y - 0.2, z), (x + 0.012, y + 0.2, z + 0.014), "iron", 0.2)
+        if along == "x":
+            vents.box((x - 0.21, y - 0.004, 0.1), (x + 0.21, y + 0.03, 0.28), "soot", 0.0)
+        else:
+            vents.box((x - 0.03, y - 0.21, 0.1), (x + 0.004, y + 0.21, 0.28), "soot", 0.0)
+    vents.build("foundation_vents", bevel=0.002)
+
+    # A watering can left by the terrace planters.
+    instance("watering_can_metal_01", (2.55, BACK + 0.7, 0.04), 2.2)
+
+
+def weather(slot_name, macro=0.12, streaks=0.2, scale=0.35):
+    """Weathering on top of a material: broad, uneven tone over the whole wall so the texture never
+    reads as a repeat, and faint vertical rain streaks."""
+    mat = bpy.data.materials.get(slot_name)
+    if mat is None:
+        return
+    tree = mat.node_tree
+    bsdf = next(n for n in tree.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled")
+    base = bsdf.inputs["Base Color"]
+    if not base.links:
+        return
+    colour = base.links[0].from_socket
+    geo = pv.node(tree, "ShaderNodeNewGeometry", (-900, 1400))
+    big = pv.node(tree, "ShaderNodeTexNoise", (-700, 1400))
+    big.inputs["Scale"].default_value = scale
+    big.inputs["Detail"].default_value = 3.0
+    pv.link(tree, geo.outputs["Position"], big.inputs["Vector"])
+    tone = pv.math_node(tree, "MULTIPLY_ADD", big.outputs["Fac"], macro * 2, 1 - macro)
+    grey = pv.node(tree, "ShaderNodeCombineColor", (-500, 1400))
+    for i in range(3):
+        pv.link(tree, tone, grey.inputs[i])
+    out = pv.mix_rgb(tree, colour, grey.outputs[0], 1.0, "MULTIPLY", (-300, 1400))
+    if streaks:
+        stretch = pv.node(tree, "ShaderNodeVectorMath", (-700, 1700))
+        stretch.operation = "MULTIPLY"
+        stretch.inputs[1].default_value = (9.0, 9.0, 0.45)
+        pv.link(tree, geo.outputs["Position"], stretch.inputs[0])
+        rain = pv.node(tree, "ShaderNodeTexNoise", (-500, 1700))
+        rain.inputs["Scale"].default_value = 1.0
+        rain.inputs["Detail"].default_value = 2.0
+        pv.link(tree, stretch.outputs[0], rain.inputs["Vector"])
+        mask = pv.math_node(tree, "MULTIPLY", pv.math_node(tree, "SUBTRACT", rain.outputs["Fac"], 0.52), 5.0, clamp=True)
+        out = pv.mix_rgb(tree, out, (0.55, 0.52, 0.47), pv.math_node(tree, "MULTIPLY", mask, streaks), "MULTIPLY",
+                         (-100, 1600))
+    pv.link(tree, out, base)
+
+
+def lawn_tone(slot_name, stripes=0.07):
+    """A lawn is never one green: broad lusher and drier patches (dry ones yellow toward straw),
+    smaller-scale tone, and faint mowing stripes, the bands a mower leaves running parallel to the
+    street. On both the grass blades and the ground under them, so they agree where blades thin out."""
+    mat = bpy.data.materials.get(slot_name)
+    if mat is None:
+        return
+    tree = mat.node_tree
+    bsdf = next(n for n in tree.nodes if n.bl_idname == "ShaderNodeBsdfPrincipled")
+    base = bsdf.inputs["Base Color"]
+    if not base.links:
+        return
+    colour = base.links[0].from_socket
+    geo = pv.node(tree, "ShaderNodeNewGeometry", (-1300, 2000))
+    xyz = pv.node(tree, "ShaderNodeSeparateXYZ", (-1100, 2200))
+    pv.link(tree, geo.outputs["Position"], xyz.inputs[0])
+    broad = pv.node(tree, "ShaderNodeTexNoise", (-1100, 2000))
+    broad.inputs["Scale"].default_value = 0.06
+    broad.inputs["Detail"].default_value = 4.0
+    broad.inputs["Roughness"].default_value = 0.6
+    pv.link(tree, geo.outputs["Position"], broad.inputs["Vector"])
+    fine = pv.node(tree, "ShaderNodeTexNoise", (-1100, 1800))
+    fine.inputs["Scale"].default_value = 0.45
+    fine.inputs["Detail"].default_value = 2.0
+    pv.link(tree, geo.outputs["Position"], fine.inputs["Vector"])
+    # Stripes: a smoothed square wave 0.9 m a band across y.
+    wave = pv.math_node(tree, "SINE", pv.math_node(tree, "MULTIPLY", xyz.outputs["Y"], math.pi / 0.9))
+    band = pv.math_node(tree, "MULTIPLY_ADD", wave, 2.5, 0.5, clamp=True)
+    stripe = pv.math_node(tree, "MULTIPLY_ADD", band, 2 * stripes, 1 - stripes)
+    lush = pv.math_node(tree, "MULTIPLY_ADD", broad.outputs["Fac"], -0.5, 1.25)    # lusher where low
+    grain = pv.math_node(tree, "MULTIPLY_ADD", fine.outputs["Fac"], 0.24, 0.88)
+    tone = pv.math_node(tree, "MULTIPLY", pv.math_node(tree, "MULTIPLY", stripe, lush), grain)
+    grey = pv.node(tree, "ShaderNodeCombineColor", (-500, 2000))
+    for i in range(3):
+        pv.link(tree, tone, grey.inputs[i])
+    out = pv.mix_rgb(tree, colour, grey.outputs[0], 1.0, "MULTIPLY", (-300, 2000))
+    dry = pv.math_node(tree, "MULTIPLY", pv.math_node(tree, "SUBTRACT", broad.outputs["Fac"], 0.53), 6.0,
+                       clamp=True)
+    straw = pv.mix_rgb(tree, out, (1.9, 1.45, 0.75), 1.0, "MULTIPLY", (-100, 2100))
+    out = pv.mix_rgb(tree, out, straw, pv.math_node(tree, "MULTIPLY", dry, 0.55), "MIX", (100, 2000))
+    pv.link(tree, out, base)
+
+
 def neighbours():
     """The houses next door: the plain test facade (rooms are dim boxes) built once into a hidden
     collection and instanced, mirrored and set back a little, on the lots either side."""
@@ -683,6 +841,16 @@ def build_materials():
     finally:
         pv.TEX = tex
     pv.plain("glow", (1.0, 0.5, 0.2), 0.5, emission=(1.0, 0.42, 0.12), strength=8.0)
+    pv.plain("condenser", (0.36, 0.37, 0.35), 0.45, vary=0.05, bump=0.15)
+    pv.plain("condenser_fins", (0.05, 0.055, 0.055), 0.6)
+    pv.plain("mailbox", (0.025, 0.027, 0.026), 0.35, bump=0.1)
+    pv.plain("coir", (0.32, 0.2, 0.1), 0.95, vary=0.1, bump=0.9)
+    weather("brick", macro=0.14, streaks=0.18)
+    weather("stucco", macro=0.06, streaks=0.25, scale=0.6)
+    weather("stone", macro=0.08, streaks=0.2)
+    weather("timber", macro=0.1, streaks=0.0)
+    lawn_tone("grass")
+    lawn_tone("lawn")
 
 
 # ------------------------------------------------------------------- cutaway
@@ -826,6 +994,75 @@ def stop_ground_points():
 
 # ----------------------------------------------------------------------- main
 
+def cloud_backplate(scene, plate_key="clouds", extra_turn=0.0):
+    """Keeps the sky's sunlight but shows a cloudy sky behind the house: camera rays see the cloud
+    HDRI, everything else is lit by the clear one. Turned so its sun sits where the clear one's does."""
+    import numpy as np
+    name, strength, sun_az = photo.SKIES[plate_key]
+    img = bpy.data.images.load(str(parts.TUDOR / "hdri" / f"{name}.hdr"), check_existing=True)
+    w, h = img.size
+    px = np.empty(w * h * 4, np.float32)
+    img.pixels.foreach_get(px)
+    lum = px.reshape(h, w, 4)[..., :3].sum(-1)
+    col = int(np.unravel_index(int(np.argmax(lum)), lum.shape)[1])
+    del px, lum
+    turn = (0.5 - (col + 0.5) / w) * math.tau - math.radians(sun_az + extra_turn)
+    tree = scene.world.node_tree
+    out = next(n for n in tree.nodes if n.bl_idname == "ShaderNodeOutputWorld")
+    lit = out.inputs[0].links[0].from_socket
+    coords = pv.node(tree, "ShaderNodeTexCoord", (-300, -300))
+    mapping = pv.node(tree, "ShaderNodeMapping", (-100, -300))
+    mapping.inputs["Rotation"].default_value = (0, 0, turn)
+    env = pv.node(tree, "ShaderNodeTexEnvironment", (100, -300))
+    env.image = img
+    bg = pv.node(tree, "ShaderNodeBackground", (400, -300))
+    bg.inputs["Strength"].default_value = strength
+    path = pv.node(tree, "ShaderNodeLightPath", (400, 300))
+    mix = pv.node(tree, "ShaderNodeMixShader", (500, 0))
+    pv.link(tree, coords.outputs["Generated"], mapping.inputs["Vector"])
+    pv.link(tree, mapping.outputs[0], env.inputs[0])
+    pv.link(tree, env.outputs[0], bg.inputs[0])
+    pv.link(tree, path.outputs["Is Camera Ray"], mix.inputs[0])
+    pv.link(tree, lit, mix.inputs[1])
+    pv.link(tree, bg.outputs[0], mix.inputs[2])
+    pv.link(tree, mix.outputs[0], out.inputs[0])
+    return name
+
+
+def atmosphere(scene, sky_name, haze=0.12, start=50.0, look="AgX - Medium High Contrast", exposure=0.55):
+    """A photographic grade: a gentler tone curve, so shade holds detail instead of going black,
+    and aerial haze from the mist pass, so things far off fade toward the colour of the horizon."""
+    import numpy as np
+    scene.view_settings.look = look
+    scene.view_settings.exposure = exposure
+    scene.view_layers[0].use_pass_mist = True
+    mist = scene.world.mist_settings
+    mist.start, mist.depth, mist.falloff = start, 220.0, "LINEAR"
+
+    # The haze colour: the sky's average just above the horizon (2 to 9 degrees up).
+    img = bpy.data.images[f"{sky_name}.hdr"]
+    w, h = img.size
+    px = np.empty(w * h * 4, np.float32)
+    img.pixels.foreach_get(px)
+    band = px.reshape(h, w, 4)[int(h * (0.5 + 2 / 180)):int(h * (0.5 + 9 / 180)), :, :3]
+    colour = band.reshape(-1, 3).mean(0)
+    del px, band
+
+    tree = scene.node_tree
+    rl = next(n for n in tree.nodes if n.bl_idname == "CompositorNodeRLayers")
+    glare = next(n for n in tree.nodes if n.bl_idname == "CompositorNodeGlare")
+    weight = tree.nodes.new("CompositorNodeMath")
+    weight.operation = "MULTIPLY"
+    tree.links.new(rl.outputs["Mist"], weight.inputs[0])
+    weight.inputs[1].default_value = haze
+    mix = tree.nodes.new("CompositorNodeMixRGB")
+    tree.links.new(weight.outputs[0], mix.inputs[0])
+    tree.links.new(rl.outputs["Image"], mix.inputs[1])
+    mix.inputs[2].default_value = (*[float(c) for c in colour], 1.0)
+    tree.links.new(mix.outputs[0], glare.inputs["Image"])
+    print(f"haze colour {colour.round(3)}")
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
     arg = lambda key, default: argv[argv.index(key) + 1] if key in argv else default  # noqa: E731
@@ -853,8 +1090,15 @@ def main():
     scene.render.use_overwrite = False
     scene.render.use_placeholder = True
     build_materials()
-    photo.sky(scene, arg("--sky", "golden"))
+    sky_key = arg("--sky", "golden")
+    photo.sky(scene, sky_key)
     photo.compositor(scene)
+    if "--no-grade" not in argv:
+        # The cloud plate is turned 150 degrees past the sun so its broken cloud sits in the sky the
+        # tour looks at, away from the sun.
+        seen = cloud_backplate(scene, arg("--plate", "clouds"), float(arg("--plate-turn", 150)))
+        atmosphere(scene, seen, haze=float(arg("--haze", 0.12)), start=float(arg("--haze-start", 50)),
+                   look=arg("--look", "AgX - Medium High Contrast"), exposure=float(arg("--exposure", 0.55)))
 
     photo.LAWN_Y1 = 34.0
     photo.DRIVE_END = 14.0
@@ -867,6 +1111,7 @@ def main():
     cut_roots = build_house()
     cut_roots += build_interior()
     build_front_grounds()
+    build_clutter()
     photo.build_hardscape()
     photo.build_beds()
     photo.build_planting()
@@ -876,6 +1121,13 @@ def main():
     far_trees()
     cut, values = make_cutaway(cut_roots)
     build_camera(scene, cut, values, variant)
+    if "--no-blur" not in argv:
+        # Motion blur from the moving camera (and the lifting roof), 0.4 of a frame open. Nothing in
+        # the scene deforms, so no object pays for deformation steps.
+        scene.render.use_motion_blur = True
+        scene.render.motion_blur_shutter = float(arg("--shutter", 0.4))
+        for obj in scene.objects:
+            obj.cycles.use_deform_motion = False
 
     out_dir = RENDER_DIR / name
     out_dir.mkdir(parents=True, exist_ok=True)

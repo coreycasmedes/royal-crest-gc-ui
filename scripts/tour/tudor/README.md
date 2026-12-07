@@ -9,7 +9,7 @@ the scene's `Materials` class and renders.
 | `parts.py` | The builders. Importing it runs nothing. |
 | `fetch_tudor_assets.py` | Downloads the chosen Poly Haven textures (2k or less) and models (1k) into `.tour-assets/tudor/`. |
 | `preview_parts.py` | Builds every part with stand-in materials and renders a contact sheet and a test facade into `.tour-assets/tudor/preview/`. |
-| `tour_scene.py` | The tour itself: the full house (front from the parts, furnished ground floor under a lifting roof, back terrace) on the photo.py street, the scroll camera, and the frame render. See CLAUDE.md, "House tour frames". |
+| `tour_scene.py` | The tour itself: the full house (front from the parts, furnished ground floor under a lifting roof, back terrace) on the photo.py street, the scroll camera, and the frame render. On top of photo.py's look it adds a cloud backplate, aerial haze and a softer tone curve (`--no-grade` turns them off), weathering, lawn tone and mowing stripes, the everyday clutter of a lived-in house (AC unit, meter, hose reel, vents, mailbox), and camera motion blur (`--shutter`, `--no-blur`). See CLAUDE.md, "House tour frames". |
 | `photo.py` | The look reference: the test facade on a Highland Park street (HDRI sky, lawn, street, beds, oaks, neighbours) shot like a real photo. Writes `preview/photo_*.png`. |
 
 ```bash

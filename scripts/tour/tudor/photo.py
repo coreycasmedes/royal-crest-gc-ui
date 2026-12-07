@@ -34,6 +34,7 @@ MODEL_DIRS = (parts.TUDOR / "models", parts.ASSETS / "models")
 SKIES = {
     "golden": ("qwantani_late_afternoon_puresky", 1.0, 212.0),
     "midday": ("kloofendal_48d_partly_cloudy_puresky", 1.0, 225.0),
+    "clouds": ("table_mountain_1_puresky", 1.0, 212.0),
 }
 
 # Site, in facade coordinates (house front toward -y, ground at z = 0).

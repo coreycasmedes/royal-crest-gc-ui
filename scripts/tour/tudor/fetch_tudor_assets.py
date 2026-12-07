@@ -36,6 +36,7 @@ TEXTURES = {
 HDRIS = {
     "qwantani_late_afternoon_puresky": "4k",       # warm low sun, clear: the default "golden hour" look
     "kloofendal_48d_partly_cloudy_puresky": "4k",  # high sun with big cumulus clouds: a midday look
+    "table_mountain_1_puresky": "4k",              # low sun with broken cloud: golden hour with a real sky
 }
 TEXTURE_MAPS = {"Diffuse": "diff", "nor_gl": "nor", "Rough": "rough", "Displacement": "disp"}
 
@@ -70,6 +71,9 @@ MODELS = {
     "wooden_bowl_01": "1k",
     "pot_enamel_01": "1k",
     "potted_plant_04": "1k",
+    # The everyday clutter of a lived-in house, outside.
+    "garden_hose_wall_mounted_01": "1k",
+    "watering_can_metal_01": "1k",
 }
 
 
